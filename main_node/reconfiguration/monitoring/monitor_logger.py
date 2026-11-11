@@ -11,12 +11,12 @@ def init():
                                   datefmt='%d.%m.%Y %H:%M:%S')
 
     fh = logging.FileHandler("./monitor.log", mode="w")
-    sh = logging.StreamHandler()
+    #sh = logging.StreamHandler() # Somehow already there due to framework
 
     fh.setFormatter(formatter)
-    sh.setFormatter(formatter)
+    #sh.setFormatter(formatter)
 
     monitor_logger.addHandler(fh)
-    monitor_logger.addHandler(sh)
+    #monitor_logger.addHandler(sh)
 
     

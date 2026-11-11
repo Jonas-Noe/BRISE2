@@ -281,7 +281,7 @@ class Model(Monitorable):
             for csi in comp_surr_input:
                 if len(csi) != len(self.objectives) or len(csi) == 1:
                     continue
-                print("AAAAAAAAAAAAAAAAHHHHHHHHHHHHH: Creating CompositeSurrogate!", self.model_name)
+                
                 cs = CompositeSurrogate(csi, self.region, model_name=self.model_name)
                 logging.getLogger("monitor_logger").info("Created CS with id: %s", id(cs))
                 surrogates_for_outer_validation.append(cs)

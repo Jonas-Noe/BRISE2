@@ -2,6 +2,7 @@ import json
 import time
 import logging
 from abc import ABCMeta
+from contextlib import contextmanager
 
 from tools.rabbitmq_common_tools import publish
 
@@ -10,15 +11,19 @@ class Monitorable:
 
     experiment_id = None
     active = False
+
+    logger = logging.getLogger("monitor_logger")
+
     # Set to false to ignore any registration until set to true again.
     # Monitoring functionallity for created instances will also be deactivated
+    # Only use during startup otherwise race conditions might happen
     allow_registration = True 
 
     instances = [] # Temporarly save instances until there are processed
 
     def __init__(self, no_monitoring=False):
         if not Monitorable.allow_registration or no_monitoring:
-            logging.getLogger("monitor_logger").info("Inactive instance created %s %s %s", self, id(self), no_monitoring)
+            self.logger.debug("Inactive instance created: %s ID: %s no_monitoring: %s", self.__class__.__name__, id(self), no_monitoring)
             self.active = False
             return
 
@@ -33,7 +38,7 @@ class Monitorable:
         self._blacklist = ["_blacklist", "_runtimes", "_whitelist", "_attribute_data", "_created", "instances", "experiment_id", "active", "allow_registration"]
 
         Monitorable.instances.append(self)
-        logging.getLogger("monitor_logger").info("New instance created %s %s", self, id(self))
+        self.logger.debug("New instance created: %s ID: %s", self.__class__.__name__, id(self))
 
     def __setattr__(self, name, value):
         """Added default behavior to notify on value change. Does not affect lists, dicts, etc."""
@@ -239,8 +244,17 @@ class Monitorable:
         })
         
         #print("Monitor Event published:", event)
-        logging.getLogger("monitor_logger").debug("Monitor published event: %s %s %s", str(self), event, id(self))
+        self.logger.debug("Monitor published event: %s %s %s", str(self), event, id(self))
         publish("reconf_monitor_event_exchange", Monitorable.experiment_id, json.dumps(event))
+
+    @classmethod
+    @contextmanager
+    def no_registration(cls):
+        Monitorable.allow_registration = False
+        try:
+            yield
+        finally:
+            Monitorable.allow_registration = True
 
 class MonitorableABC(Monitorable, metaclass=ABCMeta):
     __slots__ = ()

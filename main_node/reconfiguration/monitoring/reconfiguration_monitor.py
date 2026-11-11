@@ -60,9 +60,9 @@ class ReconfigurationMonitor(metaclass=Singleton):
         # Load general info
         generalData = self.monitor_data[0]
         generalData.add_attribute_change("Start Time", int(time.time() * 1000), value_type="timestamp")
-        self._update_general_data()
+        self._update_general_data(publish=False)
 
-        # Demo
+        # TODO: Remove demo data
         generalData.add_attribute_change("Operator", "none")
         generalData.add_attribute_change("Operator", "Marry Smith")
         generalData.add_attribute_change("Operator", "John Doe")
@@ -90,17 +90,20 @@ class ReconfigurationMonitor(metaclass=Singleton):
                 continue
 
             # Construct monitor data
-            events.append(self._create_monitor_data(monitor, send_to_front_end=send_to_front_end))
+            events.append(self._create_monitor_data(monitor, publish=send_to_front_end))
             new_monitors.append(self.monitor_data[id_])
             
             self.logger.info("New monitor data: %s", self.monitor_data[id_])
 
+        # Dont override to avoid race conditions (add a lock for monitorable creation?)
         for monitor in processed:
-            Monitorable.instances.remove(monitor) # Dont override to avoid race conditions (add a lock for monitorable creation?)
+            Monitorable.instances.remove(monitor)
         
-        self.logger.warning("Unregistered instances: %s", len(Monitorable.instances))
-        self.logger.info("New monitors registered: %s", str(len(new_monitors)))
+        self.logger.info("Unregistered instances: %s", len(Monitorable.instances))
+        self.logger.info("New monitors registered: %s", len(new_monitors), )
+        self.logger.info("Monitors synchronized: %s", len(processed) - len(new_monitors))
 
+        # Publish
         if send_to_front_end and len(events) > 0:
             self._publish_to_front_end(events)
 
@@ -181,16 +184,16 @@ class ReconfigurationMonitor(metaclass=Singleton):
         """
         with ReconfigurationMonitor.sync_lock:
             self.logger.info("Sync monitor data...")
-            self.logger.info("Unsynced monitors: %s", len(self.not_synced))
+            self.logger.info("Unsynchronized monitors: %s", len(self.not_synced))
 
-            self._update_general_data(send_to_front_end=True)
+            self._update_general_data()
 
             # TODO: Update component data
             self._register_monitors()
 
-            self.logger.info("Unsynced monitors after: %s", len(self.not_synced))
+            self.logger.info("Unsynchronized monitors after: %s", len(self.not_synced))
 
-    def _update_general_data(self, send_to_front_end:bool=False):
+    def _update_general_data(self, publish:bool=True):
         """Collects and updates general data of the framework, i.e. data that is not connected via a monitor."""
         generalData = self.monitor_data[0]
         events = []
@@ -198,7 +201,7 @@ class ReconfigurationMonitor(metaclass=Singleton):
         events.append(generalData.add_attribute_change("CPU", psutil.cpu_percent()))
         events.append(generalData.add_attribute_change("Memory", psutil.virtual_memory().percent))
 
-        if not send_to_front_end:
+        if not publish:
             return
 
         self._publish_to_front_end(events)
@@ -214,7 +217,6 @@ class ReconfigurationMonitor(metaclass=Singleton):
             obj_id = event["obj_id"]
 
             self.logger.debug("Received event: %s", event)
-            self.logger.info("Received event! Should not be while syncing!")
 
             # Check if object is registered
             if obj_id not in self.monitor_data:
@@ -230,7 +232,7 @@ class ReconfigurationMonitor(metaclass=Singleton):
                 monitor = monitor_matches[0]
                 #Monitorable.instances.remove(monitor)
 
-                self._create_monitor_data(monitor, send_to_front_end=False)
+                self._create_monitor_data(monitor, publish=False)
                 self.not_synced.append(obj_id)
                 self.logger.debug("Added previously unregistered monitor", self.monitor_data[obj_id])
 
@@ -248,14 +250,14 @@ class ReconfigurationMonitor(metaclass=Singleton):
                 self.logger.error("Tried to process unknown event: ", event)
                 return
 
-    def _create_monitor_data(self, monitor:Monitorable, send_to_front_end=True):
+    def _create_monitor_data(self, monitor:Monitorable, publish=True):
         """Create and add the monitor data and return the front-end creation event"""
         obj_id = id(monitor)
 
         self.monitor_data[obj_id] = MonitorData(monitor, self._lookup_comp(monitor))
         event = self._create_monitor_create_event(monitor)
         
-        if not send_to_front_end:
+        if not publish:
             return event
         
         self._publish_to_front_end(event)
@@ -308,7 +310,7 @@ class ReconfigurationMonitor(metaclass=Singleton):
         """Handle incoming monitor events from the front end"""
         try:
             event = json.loads(body.decode())
-            print("Received monitor_rpc event:", event)
+            self.logger.debug("Received monitor_rpc event: %s", event)
 
             if "event_type" not in event:
                 self.logger.warning("Invalid rpc event received: %s", event)
@@ -318,9 +320,6 @@ class ReconfigurationMonitor(metaclass=Singleton):
             event_type = event["event_type"]
             if event_type == "request_data":
                 self.logger.info("Request for monitoring data received")
-
-                #data = {"general": {"name": "test"}, "predictor": {"value": 10}}
-                # Need to serialize monitor data?
 
                 # Send back to reply_to queue of the rpc
                 ch.basic_publish(exchange="",

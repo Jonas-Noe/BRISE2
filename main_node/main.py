@@ -30,7 +30,8 @@ from reconfiguration.reconfiguration_module import ReconfigurationModule
 from reconfiguration.reconfiguration_behaviour_mock import ReconfigurationBehaviourMock
 from reconfiguration.monitoring.reconfiguration_monitor import ReconfigurationMonitor
 from reconfiguration.monitoring.monitorable import Monitorable
-import reconfiguration.monitoring.monitor_logger as m_logger
+
+import reconfiguration.monitoring.monitor_logger as monitor_logger
 
 logging.getLogger("pika").setLevel(logging.WARNING)
 
@@ -63,7 +64,7 @@ class MainThread(threading.Thread):
         else:
             self.logger = logging.getLogger(__name__)
 
-        m_logger.init()
+        monitor_logger.init()
 
         self.experiment: Experiment = None
         self.connection: pika.BlockingConnection = None
@@ -172,23 +173,20 @@ class MainThread(threading.Thread):
 
         #self.reconf_monitor.send_demo_data()
         #self.reconf_monitor.test_sending_queue()
-        self.reconf_monitor.send_coruppted_data()
-        self.reconf_monitor.test_exchange()
-        return
+        #self.reconf_monitor.send_coruppted_data()
+        #self.reconf_monitor.test_exchange()
+        #return
 
         # Disable all registration because the random default conf will create a predictor
         # and therefore register a lot of unncessary components
-        Monitorable.allow_registration = False
-
-        dch_o = DefaultConfigHandlerOrchestrator()
-        default_config_handler = dch_o.get_default_configuration_handler(experiment=self.experiment)
-        temp_msg = "Measuring default Configuration."
-        self.logger.info(temp_msg)
-        self.sub.send('log', 'info', message=temp_msg)
-        default_configuration = default_config_handler.get_default_configuration()
-        self.experiment.add_evaluated_configuration_to_experiment(default_configuration)
-
-        Monitorable.allow_registration = True
+        with Monitorable.no_registration():
+            dch_o = DefaultConfigHandlerOrchestrator()
+            default_config_handler = dch_o.get_default_configuration_handler(experiment=self.experiment)
+            temp_msg = "Measuring default Configuration."
+            self.logger.info(temp_msg)
+            self.sub.send('log', 'info', message=temp_msg)
+            default_configuration = default_config_handler.get_default_configuration()
+            self.experiment.add_evaluated_configuration_to_experiment(default_configuration)
 
         dictionary_dump = {"configuration": default_configuration.to_json()}
         body = json.dumps(dictionary_dump)
@@ -259,7 +257,6 @@ class MainThread(threading.Thread):
 
                 # Monitoring sync
                 self.reconf_monitor.sync()
-                #time.sleep(3)
 
                 evaluation_time = {"evaluation_time": configuration.get_evaluation_time()}
                 self.consume_channel.basic_publish(exchange='get_worker_capacity_exchange',
