@@ -169,34 +169,33 @@ class Monitorable:
 
                 n = e["name"]
 
-                # Whitelist
-                self._whitelist.append(n)
-
-                # Set attribute data
-                self._attribute_data[n] = {
-                    "value_type": None,
-                    "unit": None
-                }
-
-                for key in ["value_type", "unit"]:
-                    if key not in e:
-                        continue
-
-                    self._attribute_data[n][key] = e[key]
-
+                # Set attribute data and add to whitelist
+                self.set_attribute_entry(n, value_type=e.get("value_type"), unit=e.get("unit"))
                 continue
             elif isinstance(e, tuple):
-                self._whitelist.append(e[0])
-
-                self._attribute_data[e[0]] = {
-                    "value_type": e[1],
-                    "unit": None
-                }
+                self.set_attribute_entry(e[0], value_type=e[1])
                 continue
 
             self._whitelist.append(e)
 
         return self
+
+    def set_attribute_entry(self, name:str, value_type:str|None=None, unit:str|None=None, whitelist:bool=True):
+        """Add attribute data filles with default values"""
+        if not self.active:
+            return self
+        
+        self._attribute_data[name] = {
+            "value_type": value_type,
+            "unit": unit
+        }
+
+        # Also add to whitelist if present
+        if whitelist and self._whitelist is None:
+            self._whitelist = []
+
+        if whitelist and name not in self._whitelist:
+            self._whitelist.append(name)
 
     def blacklist_attributes(self, blacklist:list):
         """Add attributes to the blacklist so they will no longer be monitored"""
@@ -204,22 +203,6 @@ class Monitorable:
             return self
         
         self._blacklist.extend(blacklist)
-
-    def set_attribute_type(self, attr_name:str, value_type:str|None):
-        """Set the default value type of a attribute for the front-end. Will only be applied if the setting is done before the registration"""
-        if not self.active:
-            return self
-        
-        self._attribute_data[attr_name]["value_type"] = value_type
-        return self
-
-    def set_attribute_unit(self, attr_name:str, unit:str|None):
-        """Set the unit of a attribute for the front-end. Will only be applied if the setting is done before the registration"""
-        if not self.active:
-            return self
-        
-        self._attribute_data[attr_name]["unit"] = unit
-        return self
 
     def get_attribute_data(self, attr_name:str):
         """Return the attribute data entry if present otherwise return the default values"""

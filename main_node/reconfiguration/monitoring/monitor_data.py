@@ -9,6 +9,7 @@ class MonitorData():
 
         self.obj_id = id(monitor_or_id) if is_monitor else 0
         self.key = comp_data["key"]
+        self.full_key = comp_data.get("full_key", self.key) # e.g. Predictor.Model_1_REGION.Surrogate_2_OBJECTIVE (for efficient selection in the front-end)
         self.active = comp_data["active"]
         self.region = comp_data.get("region", None)
         self.comp_data = dict([(k, v) for k, v in comp_data.items() if k not in ["key", "active", "region"]]) # Add additonal comp data (maybe create a class attribute out of them?)
@@ -20,7 +21,7 @@ class MonitorData():
         # TODO: Remove check for whitelist
         if is_monitor and monitor_or_id._whitelist is not None:
             for name, v in monitor_or_id.get_attributes().items():
-                self.attributes[name] = {"values": [self._time_stamped_value(v)]}
+                self.attributes[name] = {"values": [self._time_stamped_value(v)] if v is not None else []}
                 self.attributes[name].update(monitor_or_id.get_attribute_data(name)) # Add attribute meta data
             #print(self.attributes)
 
@@ -54,7 +55,7 @@ class MonitorData():
     def _time_stamped_value(self, value):
         """Converts the value into a dict with `value` and `timestamp` as key."""
         # Take string values from complex objects
-        if not isinstance(value, (str, int, float))\
+        if value is not None and not isinstance(value, (str, int, float))\
             and not (isinstance(value, list) and all([isinstance(e, (str, int, float)) for e in value])):
             value = str(value)
 

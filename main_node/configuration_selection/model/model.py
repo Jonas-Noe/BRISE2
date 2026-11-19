@@ -36,6 +36,7 @@ class Model(Monitorable):
                                    ("model_description", "code"),
                                    ("objectives", "code"),
                                    ("created_surrogates_descriptions_and_objectives_and_optimizer_descriptions", "code")])
+        self.set_attribute_entry("time_to_build", unit="s")
 
     @Effector.effector("Model") # VP Name definied by vpoint arg!
     def _init_model(self, model_description, vpoint=None, **kwargs):

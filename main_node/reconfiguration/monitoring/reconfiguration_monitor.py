@@ -118,12 +118,15 @@ class ReconfigurationMonitor(metaclass=Singleton):
             return {"key": "Predictor", "active": self.cs.predictor == comp}
 
         if isinstance(comp, Model):
-            return {"key": "Predictor." + comp.model_name,
+            key = "Predictor." + comp.model_name
+            return {"key": key,
+                    "full_key": key + self._region_substr(comp),
                     "active": comp in self.cs.predictor.mapping_region_model.values(),
                     "region": comp.region[0].name}
 
         if isinstance(comp, CompositeSurrogate):
             return {"key": "Predictor." + comp.model_name + ".CompositeSurrogate",
+                    "full_key": "Predictor." + comp.model_name + self._region_substr(comp) + ".CompositeSurrogate",
                     "active": False,
                     "region": comp.region[0].name,
                     "objectives": comp.objectives}
@@ -132,9 +135,11 @@ class ReconfigurationMonitor(metaclass=Singleton):
             for model in self.cs.predictor.mapping_region_model.values():
                 for surrogate, objectives in model.mapping_surrogate_objective.items():
                     if surrogate == comp:
-                        return {"key": "Predictor." + model.model_name + "." + model.get_surrogate_vp(comp),
+                        model_key = "Predictor." + model.model_name
+                        return {"key": model_key + "." + model.get_surrogate_vp(comp),
+                                "full_key": model_key + self._region_substr(model) + "." + model.get_surrogate_vp(comp) + self._objective_substr(objectives),
                                 "active": True,
-                                "region": model.region[0].name,
+                                "region": surrogate.region[0].name,
                                 "objectives": objectives}
 
             # Search for surrogate in dynamic composite surrogates
@@ -145,17 +150,22 @@ class ReconfigurationMonitor(metaclass=Singleton):
 
         if isinstance(comp, Optimizer):
             for model in self.cs.predictor.mapping_region_model.values():
-                for optimizer in model.mapping_optimizer_objective.keys():
+                for optimizer, objectives in model.mapping_optimizer_objective.items():
                     if optimizer == comp:
-                        return {"key": "Predictor." + model.model_name + "." + model.get_optimizer_vp(comp),
+                        model_key = "Predictor." + model.model_name
+                        return {"key": model_key + "." + model.get_optimizer_vp(comp),
+                                "full_key": model_key + self._region_substr(model) + "." + model.get_optimizer_vp(comp) + self._objective_substr(objectives),
                                 "active": True,
-                                "region": model.region[0].name}
+                                "region": optimizer.region[0].name,
+                                "objectives": objectives}
             #return default
 
         if isinstance(comp, CandidateSelector):
             for model in self.cs.predictor.mapping_region_model.values():
                 if model.candidate_selector == comp:
-                    return {"key": "Predictor." + model.model_name + ".CandidateSelector",
+                    model_key = "Predictor." + model.model_name
+                    return {"key": model_key + ".CandidateSelector",
+                            "full_key": model_key + self._region_substr(model) + ".CandidateSelector",
                             "active": True,
                             "region": model.region[0].name}
             
@@ -164,9 +174,12 @@ class ReconfigurationMonitor(metaclass=Singleton):
         if isinstance(comp, Validator):
             for model in self.cs.predictor.mapping_region_model.values():
                 if model.internal_validator == comp or model.external_validator == comp:
-                    return {"key": "Predictor." + model.model_name + ".Validator",
+                    model_key = "Predictor." + model.model_name
+                    return {"key": model_key + ".Validator",
+                            "full_key": model_key + self._region_substr(model) + ".Validator" + self._objective_substr(comp.objectives), 
                             "external": model.external_validator == comp,
                             "active": True,
+                            "objectives": comp.objectives,
                             "region": model.region[0].name}
 
         if isinstance(comp, SamplingStrategy):
@@ -177,6 +190,13 @@ class ReconfigurationMonitor(metaclass=Singleton):
         raise Exception("Unable to look up monitorable instance!", comp)
         print("Unable to look up comp!")
         return default
+
+    def _region_substr(self, comp):
+        """Converts the region name to the used format"""
+        return "_" + comp.region[0].name.replace("Context.SearchSpace.", "").replace(".", "-")
+
+    def _objective_substr(self, objectives:dict):
+        return "_" + "-".join(objectives.keys())
 
     def sync(self):
         """Called after a new set of configurations is evaluated (and a possible reconfiguration was performed).
@@ -334,13 +354,6 @@ class ReconfigurationMonitor(metaclass=Singleton):
         except json.JSONDecodeError as e:
             self.logger.exception(e)
 
-    def send_demo_data(self):
-        t = Thread(target=self.send_test_data, daemon=True)
-        t.start()
-
-    def test_exchange(self):
-        self.connection_thread.join()
-
     def send_coruppted_data(self):
         import random
 
@@ -406,6 +419,7 @@ class ReconfigurationMonitor(metaclass=Singleton):
             self.cs.experiment.bad_configurations_number = (self.cs.experiment.bad_configurations_number + 1) % 30
             self._update_general_data(True)
             time.sleep(1)
+            time.sleep(60)
 
             #self._update_general_data()
 

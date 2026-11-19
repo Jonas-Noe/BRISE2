@@ -24,6 +24,9 @@ class QualityValidator(Validator):
         elif self.split == "KFold":
             self.splitter = KFold(self.validator_description["Split"][self.split]["NumberOfFolds"])
 
+        self.score = None
+        self.whitelist_attributes(["score"])
+
     @Validator.monitor_runtime()
     def validate(self, surrogate: Surrogate, features: pd.DataFrame, labels: pd.DataFrame) -> Tuple[bool, float]:
         if len(features) <= 2:  # not enough configurations for validation
@@ -40,6 +43,8 @@ class QualityValidator(Validator):
         else:
             vt: ValueScalarizator = list(filter(lambda vt: issubclass(type(vt), ValueScalarizator), surrogate.value_transformers))[0]
             score = r2_score(vt.transform(labels), predicted.values)
+
+        self.score = score
 
         if isnan(score):
             return False, float(-np.inf)
