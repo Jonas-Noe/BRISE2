@@ -175,15 +175,17 @@ class ReconfigurationMonitor(metaclass=Singleton):
             for model in self.cs.predictor.mapping_region_model.values():
                 if model.internal_validator == comp or model.external_validator == comp:
                     model_key = "Predictor." + model.model_name
+                    external = model.external_validator == comp
                     return {"key": model_key + ".Validator",
-                            "full_key": model_key + self._region_substr(model) + ".Validator" + self._objective_substr(comp.objectives), 
-                            "external": model.external_validator == comp,
+                            "full_key": model_key + self._region_substr(model) + ".Validator" + self._objective_substr(comp.objectives) + ("_" + ("External" if external else "Internal")), 
+                            "external": external,
                             "active": True,
                             "objectives": comp.objectives,
                             "region": model.region[0].name}
 
         if isinstance(comp, SamplingStrategy):
             return {"key": "SamplingStrategy",
+                    "full_key": "SamplingStrategy" + self._region_substr(comp),
                     "active": comp in self.cs.predictor.mapping_region_sampling_strategy.values(),
                     "region": comp.region[0].name}
 

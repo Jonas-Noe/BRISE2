@@ -1,0 +1,68 @@
+<script setup lang="ts">
+import { ref } from 'vue';
+import { parseJsonWithInfinity } from '../../../shared/lib';
+
+const {code} = defineProps({
+    code: {
+        type: String,
+        required: true
+    }
+});
+
+const expanded = ref(false);
+
+function beautifyCode(value:string) {
+    try {
+        value = value.replaceAll("'", '"')
+            .replaceAll("False", "false")
+            .replaceAll("True", "true");
+
+        return JSON.stringify(parseJsonWithInfinity(value), null, 4);
+    } catch (error) {
+        //console.log("Error", error, value);
+        return value;
+    }
+}
+</script>
+
+<template>
+    <div class="code-block rounded bg-grey-lighten-4 pa-2 position-relative">
+        <div class="settings">
+            <v-btn
+                :icon="expanded ? 'mdi-chevron-up' : 'mdi-chevron-down'"
+                size="x-small"
+                variant="text"
+                class="px-4 mr-2 mt-2"
+                @click="expanded = !expanded"
+            ></v-btn>
+        </div>
+        <span :class="[expanded ? 'text-pre' : 'not-expanded']">{{ beautifyCode(code) }}</span>
+    </div>
+</template>
+
+<style lang="css" scoped>
+    .settings {
+        display: flex;
+        position: absolute;
+
+        right: 0;
+        top: 0;
+
+        z-index: 100;
+    }
+
+    .code-block {
+        display: flex;
+
+        align-items: center;
+
+        font-size: 0.6875rem;
+        min-height: 2.55rem;
+    }
+
+    .not-expanded {
+        display: block;
+        position: relative;
+        width: calc(100% - 1.5rem);
+    }
+</style>

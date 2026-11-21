@@ -8,6 +8,7 @@ import { TaskList } from './widgets/task-list'
 import { MultiDim } from './widgets/charts/multi-dim'
 import { ImpRes } from './widgets/charts/imp-res'
 import { Heatmap } from './widgets/charts/heatmap'
+import MonitoringDashboard from './widgets/monitoring/ui/MonitoringDashboard.vue'
 // HeatmapReg is disabled: main-node never publishes a "predictions" message (see front_API.py's
 // SUPPORTED_MESSAGES / APIMessageBuilder - "PREDICTIONS" is registered but nothing ever sends it),
 // so the surrogate surface can never populate. Re-enable once main-node publishes predictions.
@@ -15,7 +16,7 @@ import { Heatmap } from './widgets/charts/heatmap'
 
 
 
-const tab = ref('info')
+const tab = ref('monitoring')//ref('info')
 const chartMenu = ref(false)
 
 const searchSpaceEditorUrl = `http://${import.meta.env.VITE_SEARCHSPACE_EDITOR_HOST}:${import.meta.env.VITE_SEARCHSPACE_EDITOR_PORT}`
@@ -55,7 +56,7 @@ function openSearchSpace() {
           alt="BRISE Logo"
           height="52"
         >
-        <div class="d-flex flex-column ml-2">
+        <div class="d-flex flex-column ml-2 align-start">
           <div class="font-weight-medium">
             BRISE Dashboard
           </div>
@@ -88,12 +89,19 @@ function openSearchSpace() {
         >
           Task List
         </v-tab>
+
+        <v-tab
+          value="monitoring"
+          prepend-icon="mdi-monitor-dashboard"
+        >
+          Monitoring
+        </v-tab>
         <v-tab
           value="searchspace-editor"
           prepend-icon="mdi-open-in-new"
           @click="openSearchSpace()"
         >
-          Open Searchspace Editor
+          Searchspace Editor
         </v-tab>
         <v-dialog
           v-model="searchSpace"
@@ -123,7 +131,7 @@ function openSearchSpace() {
           :href="waffleUrl"
           target="_blank"
         >
-          Open Waffle
+          Waffle
         </v-tab>
         <v-tab
           value="charts"
@@ -189,11 +197,19 @@ function openSearchSpace() {
           @click="tab = 'tasks'; drawer = false"
         />
         <v-list-item
+          prepend-icon="mdi-monitor-dashboard"
+          title="Monitoring"
+          value="monitoring"
+          @click="tab = 'monitoring'; drawer = false"
+        />
+        <v-list-item
           title="Create Searchspace"
+          prepend-icon="mdi-open-in-new"
           @click="openSearchSpace(); drawer = false"
         />
         <v-list-item
           title=" Waffle"
+          prepend-icon="mdi-open-in-new"
           @click="tab = 'waffle'; drawer = false"
         />
         <v-list-item
@@ -234,6 +250,13 @@ function openSearchSpace() {
             eager
           >
             <TaskList />
+          </v-tabs-window-item>
+
+          <v-tabs-window-item
+            value="monitoring"
+            eager
+          >
+            <MonitoringDashboard/>
           </v-tabs-window-item>
 
           <v-tabs-window-item

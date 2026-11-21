@@ -26,7 +26,6 @@ export const useMainEventStore = defineStore('mainEvent', () => {
       [MainEvent.NEW]: stompClient.watch('front_new_queue', { 'x-message-ttl': '1000' }),
       [MainEvent.PREDICTIONS]: stompClient.watch('front_predictions_queue', { 'x-message-ttl': '1000' }),
       [MainEvent.LOG]: stompClient.watch('front_log_queue', { 'x-message-ttl': '1000' })
-
    }
 
    function onEvent(event: MainEvent): Observable<IMessage> | undefined {

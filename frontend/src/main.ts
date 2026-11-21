@@ -4,7 +4,11 @@ import App from './App.vue'
 import { createPinia } from 'pinia'
 import 'vuetify/styles'
 import { createVuetify } from 'vuetify'
-const vuetify = createVuetify()
+const vuetify = createVuetify({
+    theme: {
+        defaultTheme: "light"
+    }
+})
 
 const app = createApp(App)
 

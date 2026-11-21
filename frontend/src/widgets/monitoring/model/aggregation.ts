@@ -1,0 +1,108 @@
+import type { MonitorData } from "../../../entities/monitoring/model/monitoring.types";
+import { matchesMonitorKeyPattern } from "../../../entities/monitoring/monitoring.utils";
+
+export class AggregationBuilder {
+    parentPattern:string
+    aggregationData:string[]
+    layout:Object|null
+    dataFn:((a:Aggregation) => Object[])|null
+
+    aggregations:Aggregation[]
+
+    constructor(parentPattern:string, aggregationData:string[], layout:Object|null=null, dataFn:((a:Aggregation) => Object[])|null=null) {
+        this.parentPattern = parentPattern;
+        this.aggregationData = aggregationData;
+        this.layout = layout;
+        this.dataFn = dataFn;
+
+        this.aggregations = [];
+    }
+
+    isHolder(monitor:MonitorData) {
+        return matchesMonitorKeyPattern(this.parentPattern, monitor.full_key);
+    }
+
+    createAggregation(parent:MonitorData|null, monitors:MonitorData[]) {
+        const fullKey = parent ? parent.full_key : null;
+
+        // Search for existing instances and update them
+        const existing = this.aggregations.filter(a => a.parentFullKey === fullKey);
+        if (existing.length === 1) {
+            existing[0].updateMonitors(monitors);
+            return existing[0];
+        }
+
+        if (existing.length > 1) {
+            console.warn("Found multiple aggregations for one key! Remove old ones!");
+
+            // Remove old aggregation (just in case)
+            this.aggregations = this.aggregations.filter(a => a.parentFullKey !== fullKey);
+        }        
+
+        // Create new aggregation instance
+        const agg = new Aggregation(fullKey, this.aggregationData, this.layout, this.dataFn, monitors);
+        this.aggregations.push(agg);
+        return agg;
+    }
+}
+
+export class Aggregation {
+    parentFullKey:string|null
+    attributes:string[]
+    runtimes:string[]
+    includePatterns: String[]
+    layout:Object|null
+    dataFn:((a:Aggregation) => Object[])|null
+
+    monitors:MonitorData[]
+
+    /* Demo key parsing:
+        TYPE_REGION
+        Predictor.Model_attr... -> targets all models
+        Predictor.Model_1_*.attr -> targets Model_1 for all regions
+        Predictor.Model_*_REGION -> all models for that region
+    */
+
+    constructor(parentFullKey:string|null, aggregationData:string[],
+        layout:Object|null, dataFn:((a:Aggregation) => Object[])|null,
+        monitors:MonitorData[]) {
+        this.parentFullKey = parentFullKey;
+        this.attributes = aggregationData.filter(i => i.includes(":ATTR:")).map(i => i.split(":ATTR:").pop());
+        this.runtimes = aggregationData.filter(i => i.includes(":RUN:")).map(i => i.split(":RUN:").pop());
+
+        const patterns = new Set<String>();
+        for(const pattern of aggregationData.map(i => i.split(":ATTR:").shift()?.split(":RUN:").shift())) {
+            if(!pattern) {
+                continue;
+            }
+
+            patterns.add(pattern);
+        }
+
+        this.includePatterns = new Array<String>(...patterns);
+
+        this.layout = layout;
+        this.dataFn = dataFn;
+
+        this.monitors = [];
+
+        this.updateMonitors(monitors);
+    }
+
+    updateMonitors(monitors:MonitorData[]) {
+        this.monitors = [];
+
+        for(const m of monitors) {
+            // Only accept child monitors
+            if (this.parentFullKey !== null && !m.full_key.startsWith(this.parentFullKey)) {
+                continue;
+            }
+
+            if (!this.includePatterns.find(i => matchesMonitorKeyPattern(i.toString(), m.full_key))) {
+                continue;
+            }
+
+            this.monitors.push(m);
+        }
+    }
+}
