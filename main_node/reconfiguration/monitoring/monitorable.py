@@ -1,6 +1,8 @@
 import json
 import time
 import logging
+import inspect
+import linecache
 from abc import ABCMeta
 from contextlib import contextmanager
 
@@ -45,7 +47,11 @@ class Monitorable:
         if not self.active or not Monitorable.allow_registration:
             super().__setattr__(name, value)
             return
-        
+
+        # New attribute registered
+        if name not in self.__dict__:
+            self._check_annotation(name, inspect.stack()[1])
+            
         try:
             if (hasattr(self, name) and getattr(self, name) != value):
                 self.attribute_value_changed(name, value, old_value=getattr(self, name))
@@ -53,6 +59,64 @@ class Monitorable:
             print("WARNING: Exception in monitorable:", e)
 
         super().__setattr__(name, value)
+
+    def _check_annotation(self, name, frame:inspect.FrameInfo):
+        """Check for attribute comment annotations"""
+        # Syntax:
+        # @MWL [key value]*: (Monitor Whitelist) -> Adds attribute to whitelist (uses key and values to set attribute data)
+        # @MAD [key value]*: (Monitor Attribute Data) -> Sets the attribute data uses key and values provided
+        # @MBL -> Blacklists attribute
+
+        # Cache whitelist and blacklist for all monitorable classes and use them instead of reparsing the annotations ??
+
+        #print("Checking annotation for " + name)
+
+        same_line:str = "".join(frame.code_context)
+        if "#@M" in same_line:
+            self._parse_annotation(name, "#@M" + same_line.split("#@M")[1])
+            return
+
+        above_line = linecache.getline(frame.filename, frame.lineno - 1).strip()
+        if above_line.startswith("#@M"):
+            self._parse_annotation(name, above_line)
+
+    def _parse_annotation(self, attr:str, annotation:str):
+        """Parse the annotation and perform specified action"""
+        annotation = annotation.strip().replace("#", "").replace("\n", "").replace(",", "")
+        args = annotation.split(" ")
+        command = args[0]
+        args = args[1:] #if len(args) > 1 else []
+
+        #print("Parsing ", annotation, command, args)
+
+        if command == "@MWL": # Whitelist add
+            data = self._get_key_value_pairs(args)
+            if data is not None:
+                data["name"] =  attr
+                self.whitelist_attributes([data])
+            return
+        elif command == "@MBL": # Blacklist
+            self.blacklist_attributes([attr])
+            return
+        elif command == "@MAD":
+            data = self._get_key_value_pairs(args)
+            if data is not None:
+                self.set_attribute_entry(attr, data.get("value_type"), data.get("unit"), whitelist=False)
+            return
+
+        self.logger.warning("Unable to process annotation: %s. No valid command found!", annotation)
+
+    def _get_key_value_pairs(self, args:list[str]):
+        """Parse key values from arg list"""
+        if len(args) % 2 != 0:
+            self.logger.warning("Unable to parse key value pairs: %s", args)
+            return None
+
+        data = {}
+        for i in range(0, len(args), 2):
+            data[args[i] if args[i] != "type" else "value_type"] = args[i + 1] # Convert "type" to "value_type" as a shortcut
+
+        return data
 
     def attribute_value_changed(self, name, value, old_value=None):
         """Send a attribute change event. Old value may be None"""
@@ -203,6 +267,14 @@ class Monitorable:
             return self
         
         self._blacklist.extend(blacklist)
+
+        # Remove from whitelist if present
+        if self._whitelist is None:
+            return
+
+        for e in blacklist:
+            if e in self._whitelist:
+                self._whitelist.remove(e)
 
     def get_attribute_data(self, attr_name:str):
         """Return the attribute data entry if present otherwise return the default values"""

@@ -10,6 +10,7 @@ import AggregationDialog from './AggregationDialog.vue';
 import RawDataDialog from './RawDataDialog.vue';
 import type { ComponentExposed } from 'vue-component-type-helpers'
 import { Aggregation, AggregationBuilder } from '../model/aggregation.ts';
+import AggregationSection from './AggregationSection.vue';
 
 const topLevelOrder = [
     "General",
@@ -25,10 +26,12 @@ const aggregationDialog = useTemplateRef<ComponentExposed<typeof AggregationDial
 
 // Templates are used to create aggreations for certain/multiple monitor components
 const aggregationBuilders = ref<AggregationBuilder[]>([
-    new AggregationBuilder("General", ["General:ATTR:CPU", "General:ATTR:Memory"]),
-    new AggregationBuilder("Predictor", ["Predictor:RUN:test_runtime", "Predictor:RUN:test_runtime_2"]),
-    //new AggregationBuilder("Predictor.Model*", ["Predictor.Model*.Surrogate*:ATTR:feature_name"])
+    new AggregationBuilder("General", ["General:ATTR:CPU", "General:ATTR:Memory"], "CPU Memory comparisson"),
+    //new AggregationBuilder("Predictor", ["Predictor:RUN:test_runtime", "Predictor:RUN:test_runtime_2"]),
+    new AggregationBuilder("Predictor.Model*", ["Predictor.Model*.Surrogate*:ATTR:feature_name"], "Surrogate Types", "list")
 ]);
+
+const noParentAggregations = ref<Aggregation[]>([]);
 
 onMounted(() => {
     
@@ -62,8 +65,15 @@ function getKeySortIndex(key:string) {
 
 const componentGroups = computed(() => {
     let subtrees = {} as {
-        [key:string]: MonitorDataTreeEntry
+        [key:string]: MonitorDataTreeEntry[]
     };
+
+    const monitorValues = Object.values(monitoringData.value);
+
+    // Re calc "root"/no parent aggregations
+    noParentAggregations.value = aggregationBuilders.value
+        .filter(b => b.parentPattern === "")
+        .map(b => b.createAggregation(null, monitorValues));
 
     // Custom tree, that handles models as root level elements
     topLevelComponents.value.forEach(parentComp => {
@@ -79,23 +89,27 @@ const componentGroups = computed(() => {
             entry.children = {};
         }
 
-        subtrees[pFullKey] = entry;
+        if (pFullKey in subtrees) {
+            subtrees[pFullKey].push(entry);
+        } else {
+            subtrees[pFullKey] = [entry];
+        }
 
         // Add aggregations
         for (const template of aggregationBuilders.value) {
             for (const node of entry.nodeIterator()) {
                 node.aggregations = node.aggregations ? node.aggregations : [];
 
-                if (template.isHolder(node.getParent())) {
-                    const agg = template.createAggregation(node.getParent(), Object.values(monitoringData.value));
+                if (template.isHolder(node.getMonitor())) {
+                    const agg = template.createAggregation(node.getMonitor(), monitorValues);
                     node.aggregations.push(agg);
                 }
             }
         }
     });
 
-    //console.log(subtrees);
-    
+    console.log(monitoringDataTree.value?.tree);
+
     return subtrees;
     /*
     let groups = {} as {
@@ -157,8 +171,10 @@ function getPanelTitle(d:MonitorData) {
 }
 
 function openAggregationDialog(comp: MonitorData|null) {
-    aggregationDialog.value?.show(comp, monitoringData.value, (aggregation) => {
-        console.log("Finished", aggregation);
+    aggregationDialog.value?.show(comp, monitoringData.value, (builder) => {
+        aggregationBuilders.value.push(builder);
+        console.log("Build:", builder);
+        
     });
 }
 
@@ -201,7 +217,7 @@ function openAggregationDialog(comp: MonitorData|null) {
             </v-card-text>
         </v-card>
 
-        
+        <AggregationSection :aggregations="noParentAggregations" />
         
         <v-expansion-panels
             gap
@@ -209,23 +225,23 @@ function openAggregationDialog(comp: MonitorData|null) {
             multiple v-model="openPanels"
         >
             <template
-                v-for="group in componentGroups"
-                :key="group.getParent().obj_id"
+                v-for="[groupKey, member] in Object.entries(componentGroups)"
+                :key="groupKey"
             >
                 <v-expansion-panel
                     class="border"
-                    :value="group.getParent().full_key"
+                    :value="groupKey"
                 >
                     <v-expansion-panel-title color="grey-lighten-4">
                         <v-badge
                             location="right center"
                             color="primary"
                             offset-x="-20"
-                            :content="Object.keys(group.getParent().attributes).length + Object.keys(group.getParent().runtimes).length">
+                            :content="member.length.toString()">
 
                             <div class="d-flex flex-column ga-1">
-                                <h3>{{ getPanelTitle(group.getParent()) }}</h3>
-                                <p class="text-grey-darken-2" v-if="group.getParent().region !== null">{{ group.getParent().region }}</p>
+                                <h3>{{ getPanelTitle(member[0].getMonitor()) }}</h3>
+                                <p class="text-grey-darken-2" v-if="member[0].getMonitor().region !== null">{{ member[0].getMonitor().region }}</p>
                             </div>
                         </v-badge>
                         
@@ -234,7 +250,7 @@ function openAggregationDialog(comp: MonitorData|null) {
                     <v-expansion-panel-text class="pb-2 pt-4">
                         <v-row class="justify-start flex-column">
                             <MonitorDataSection
-                                :tree-entry="group"
+                                :tree-entries="member"
                                 @create-aggregation="openAggregationDialog"
                             />
                         </v-row>

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, watch } from 'vue';
+import { onMounted, onUnmounted, useTemplateRef, watch } from 'vue';
 import { useMainEventStore } from '../../../entities/main';
 
 const props = defineProps({
@@ -27,9 +27,10 @@ const props = defineProps({
     }
 })
 
-// Ploty
-const { plotlyInstance } = useMainEventStore();
+// Plotly
+const store = useMainEventStore();
 const plotId = "plot-" + crypto.randomUUID();
+const plotEl = useTemplateRef("plot-div");
 let renderInterval: ReturnType<typeof setInterval> | null = null;
 
 watch(props, () => {
@@ -37,19 +38,17 @@ watch(props, () => {
 });
 
 function render() {
-    const plotDiv = document.getElementById(plotId);
-
-    if (!plotlyInstance || !plotDiv) {
+    if (!store.plotlyInstance || !plotEl.value) {
         return false;
     }
 
-    plotlyInstance.react(plotDiv, props.data, props.layout, {displaylogo: false, responsive: true});
+    store.plotlyInstance.react(plotEl.value, props.data, props.layout, {displaylogo: false, responsive: true});
     return true;
 }
 
 function renderPlot() {
     // Still trying
-    if (renderInterval != null) {
+    if (renderInterval !== null) {
         return;
     }
 
@@ -59,7 +58,7 @@ function renderPlot() {
     }
 
     renderInterval = setInterval(() => {
-        if (!document.getElementById(plotId)) {
+        if (!plotEl.value) {
             return;
         }
 
@@ -81,13 +80,12 @@ onUnmounted(() => {
         clearInterval(renderInterval);
     }
 
-    const element = document.getElementById(plotId);
-    if (element && plotlyInstance) {
-        plotlyInstance.purge(element)
+    if (plotEl.value && store.plotlyInstance) {
+        store.plotlyInstance.purge(plotEl.value)
     }
 });
 </script>
 
 <template>
-    <div :id="plotId" :style="'width:100%; height:' + height + 'px;'"></div>
+    <div :id="plotId" ref="plot-div" :style="'width:100%; height:' + height + 'px;'"></div>
 </template>

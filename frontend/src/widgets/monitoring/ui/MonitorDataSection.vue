@@ -1,22 +1,36 @@
 <script setup lang="ts">
 import ValueHistory from './ValueHistory.vue';
 import type { MonitorData, MonitorDataTreeEntry } from '../../../entities/monitoring/model/monitoring.types.ts';
-import { computed, ref } from 'vue';
+import { computed, ref, shallowRef, watch } from 'vue';
 import CodeBlock from './CodeBlock.vue';
 import TextHistory from './TextHistory.vue';
 import type { AttributeData } from '../model/attribute-data.types.ts';
 import RawDataDialog from './RawDataDialog.vue';
 import type { Aggregation } from '../model/aggregation.ts';
 import AggregationUI from './AggregationUI.vue';
+import AggregationSection from './AggregationSection.vue';
 
 const props = defineProps({
-    treeEntry: {
-        type: Object as () => MonitorDataTreeEntry,
+    treeEntries: {
+        type: Object as () => MonitorDataTreeEntry[],
         required: true
     }
 });
 
-const monitorData = props.treeEntry.getParent();
+const activeEntryKey = shallowRef(getActiveEntry().key);
+const entrySelectionItems = props.treeEntries.map(e => {
+    const m = e.getMonitor();
+    const title = m.obj_class + " (" + new Date(m.created).toLocaleString() + ") " + (m.active ? " - [Active]" : "");
+    return {title: title, value: e.key};
+});
+
+const activeEntry = computed(() => {
+    return props.treeEntries.filter(e => e.key === activeEntryKey.value)[0];
+});
+
+const monitorData = computed(() => {
+    return activeEntry.value.getMonitor();
+});
 
 defineEmits(["create-aggregation"]);
 
@@ -45,13 +59,13 @@ const chartAttributes = computed(() => {
 
 const tableAttributes = computed(() => {
     let attr = getFilteredAttributes((d:any, v:any) => !chartFilter(d, v));
-    Object.entries(monitorData.comp_data).forEach(([key, value]) => {
+    Object.entries(monitorData.value.comp_data).forEach(([key, value]) => {
         // Dont display duplicate "objectives" for instance
         if (attr.find(i => i.name == key)) {
             return;
         }
 
-        attr.push({name: key, value: value, lastUpdated: "-", value_type: null, unit: null, history: [{value:value, timestamp: monitorData.created}]});
+        attr.push({name: key, value: value, lastUpdated: "-", value_type: null, unit: null, history: [{value:value, timestamp: monitorData.value.created}]});
     });
     return attr;
 });
@@ -63,7 +77,7 @@ function chartFilter(d:any, v:any) {
 function getFilteredAttributes(filterFunc:Function) {
     const attrData = new Array<AttributeData>();
 
-    Object.entries(monitorData.attributes).forEach(([n, data]) => {
+    Object.entries(monitorData.value.attributes).forEach(([n, data]) => {
         // Values that have an initial null/None value
         if (data.values.length == 0) {
             return;
@@ -101,6 +115,19 @@ function getPanelTitle(d:MonitorData) {
     return n + " - " + d.obj_class;
 }
 
+function getActiveEntry() {
+    const active = props.treeEntries.filter(m => m.getMonitor().active);
+    if (active.length === 0) {
+        return props.treeEntries.slice().sort((a, b) => a.getMonitor().created - b.getMonitor().created)[0]; // Return newest
+    }
+
+    if (active.length === 1) {
+        return active[0];
+    }
+
+    return active.sort((a, b) => a.getMonitor().created - b.getMonitor().created)[0];
+}
+
 </script>
 
 <template>
@@ -113,22 +140,21 @@ function getPanelTitle(d:MonitorData) {
         ></v-btn>
 
         <RawDataDialog :data="monitorData" title="MonitorData"/>
+
+        <v-spacer/>
+
+        <v-select
+            v-model="activeEntryKey"
+            label="Select Instance"
+            :items="entrySelectionItems"
+            variant="outlined"
+            density="compact"
+            v-if="treeEntries.length > 1"
+        />
     </div>
 
     <!--Display all aggregations attributes-->
-    <div v-if="treeEntry.aggregations.length > 0">
-        <h3 class="mb-2">Overviews</h3>
-        <v-row class="mb-2">
-            <template v-for="agg, i in treeEntry.aggregations" :key="'aggr-' + i">
-                <v-col cols="3" class="col-wrap">
-                    <AggregationUI
-                        :aggregation="agg"
-                    />
-                </v-col>
-                
-            </template>
-        </v-row>
-    </div>
+    <AggregationSection :aggregations="activeEntry.aggregations" />
 
     <!--Display all table attributes-->
     <div v-if="tableAttributes.length > 0">
@@ -214,32 +240,40 @@ function getPanelTitle(d:MonitorData) {
         </v-row>
     </div>
 
-    <v-row v-if="treeEntry.children">
+    <v-row v-if="activeEntry.children">
         <v-expansion-panels
             gap
             class="pa-3"
             multiple v-model="openSubPanels"
         >
+
             <template
-                v-for="child in treeEntry.children"
-                :key="child.getParent().obj_id"
+                v-for="[groupKey, children] in Object.entries(activeEntry.getGroupedChildren())"
+                :key="activeEntry.key + groupKey"
             >
                 <v-expansion-panel
                     class="border"
-                    :value="child.getParent().obj_id"
+                    :value="activeEntry.key + groupKey"
                 >
                     <v-expansion-panel-title color="grey-lighten-4">
-                        <div class="d-flex flex-column ga-1">
-                            <h3>{{ getPanelTitle(child.getParent()) }}</h3>
-                            <p class="text-grey-darken-2" v-if="child.getParent().region !== null && child.getParent().region !== monitorData.region">{{ child.getParent().region }}</p>
-                        </div>
+                        <v-badge
+                            location="right center"
+                            color="primary"
+                            offset-x="-20"
+                            :content="children.length.toString()"
+                        >
+                            <div class="d-flex flex-column ga-1">
+                                <h3>{{ getPanelTitle(children[0].getMonitor()) }}</h3>
+                                <p class="text-grey-darken-2" v-if="children[0].getMonitor().region !== null && children[0].getMonitor().region !== monitorData.region">{{ children[0].getMonitor().region }}</p>
+                            </div>
+                        </v-badge>
                         
                     </v-expansion-panel-title>
 
                     <v-expansion-panel-text class="pb-2 pt-4">
                         <v-row class="justify-start flex-column">
                             <MonitorDataSection
-                                :tree-entry="child"
+                                :tree-entries="children"
                             />
                         </v-row>
                     </v-expansion-panel-text>

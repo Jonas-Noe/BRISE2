@@ -25,8 +25,6 @@ class Model(Monitorable):
         self.objectives = objectives
 
         self.surrogate_orchestrator = SurrogateOrchestrator()
-        self.s_c = 0
-        self.s_o = 0
 
         self._init_model(model_description, vpoint=model_name)
 
@@ -37,6 +35,11 @@ class Model(Monitorable):
                                    ("objectives", "code"),
                                    ("created_surrogates_descriptions_and_objectives_and_optimizer_descriptions", "code")])
         self.set_attribute_entry("time_to_build", unit="s")
+
+        # Mock Composite surrogates
+        """self.s = [CompositeSurrogate([], self.region, model_name=self.model_name, model_id=id(self)),
+                  CompositeSurrogate([], self.region, model_name=self.model_name, model_id=id(self)),
+                  CompositeSurrogate([], self.region, model_name=self.model_name, model_id=id(self))]"""
 
     @Effector.effector("Model") # VP Name definied by vpoint arg!
     def _init_model(self, model_description, vpoint=None, **kwargs):
@@ -283,7 +286,7 @@ class Model(Monitorable):
                 if len(csi) != len(self.objectives) or len(csi) == 1:
                     continue
                 
-                cs = CompositeSurrogate(csi, self.region, model_name=self.model_name)
+                cs = CompositeSurrogate(csi, self.region, model_name=self.model_name, model_id=id(self))
                 logging.getLogger("monitor_logger").info("Created CS with id: %s", id(cs))
                 surrogates_for_outer_validation.append(cs)
                 

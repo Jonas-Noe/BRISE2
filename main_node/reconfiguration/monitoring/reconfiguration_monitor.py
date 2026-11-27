@@ -110,6 +110,7 @@ class ReconfigurationMonitor(metaclass=Singleton):
     def _lookup_comp(self, comp):
         """Collect data about the monitored component. Returns a dict with the keys `vp` (variation point), `active` (component currently in use)."""
         default = {"key": None, "active": True}
+        pred_id = str(id(self.cs.predictor))
 
         if isinstance(comp, Experiment):
             return {"key": "Experiment", "active": self.cs.experiment == comp}
@@ -121,12 +122,14 @@ class ReconfigurationMonitor(metaclass=Singleton):
             key = "Predictor." + comp.model_name
             return {"key": key,
                     "full_key": key + self._region_substr(comp),
+                    "id_key": self._id_key(pred_id, id(comp)),
                     "active": comp in self.cs.predictor.mapping_region_model.values(),
                     "region": comp.region[0].name}
 
         if isinstance(comp, CompositeSurrogate):
             return {"key": "Predictor." + comp.model_name + ".CompositeSurrogate",
                     "full_key": "Predictor." + comp.model_name + self._region_substr(comp) + ".CompositeSurrogate",
+                    "id_key": self._id_key(pred_id, comp.model_id, id(comp)),
                     "active": False,
                     "region": comp.region[0].name,
                     "objectives": comp.objectives}
@@ -138,6 +141,7 @@ class ReconfigurationMonitor(metaclass=Singleton):
                         model_key = "Predictor." + model.model_name
                         return {"key": model_key + "." + model.get_surrogate_vp(comp),
                                 "full_key": model_key + self._region_substr(model) + "." + model.get_surrogate_vp(comp) + self._objective_substr(objectives),
+                                "id_key": self._id_key(pred_id, id(model), id(surrogate)),
                                 "active": True,
                                 "region": surrogate.region[0].name,
                                 "objectives": objectives}
@@ -155,6 +159,7 @@ class ReconfigurationMonitor(metaclass=Singleton):
                         model_key = "Predictor." + model.model_name
                         return {"key": model_key + "." + model.get_optimizer_vp(comp),
                                 "full_key": model_key + self._region_substr(model) + "." + model.get_optimizer_vp(comp) + self._objective_substr(objectives),
+                                "id_key": self._id_key(pred_id, id(model), id(comp)),
                                 "active": True,
                                 "region": optimizer.region[0].name,
                                 "objectives": objectives}
@@ -166,6 +171,7 @@ class ReconfigurationMonitor(metaclass=Singleton):
                     model_key = "Predictor." + model.model_name
                     return {"key": model_key + ".CandidateSelector",
                             "full_key": model_key + self._region_substr(model) + ".CandidateSelector",
+                            "id_key": self._id_key(pred_id, id(model), id(comp)),
                             "active": True,
                             "region": model.region[0].name}
             
@@ -177,7 +183,8 @@ class ReconfigurationMonitor(metaclass=Singleton):
                     model_key = "Predictor." + model.model_name
                     external = model.external_validator == comp
                     return {"key": model_key + ".Validator",
-                            "full_key": model_key + self._region_substr(model) + ".Validator" + self._objective_substr(comp.objectives) + ("_" + ("External" if external else "Internal")), 
+                            "full_key": model_key + self._region_substr(model) + ".Validator" + self._objective_substr(comp.objectives) + ("_" + ("External" if external else "Internal")),
+                            "id_key": self._id_key(pred_id, id(model), id(comp)),
                             "external": external,
                             "active": True,
                             "objectives": comp.objectives,
@@ -199,6 +206,9 @@ class ReconfigurationMonitor(metaclass=Singleton):
 
     def _objective_substr(self, objectives:dict):
         return "_" + "-".join(objectives.keys())
+
+    def _id_key(self, *args):
+        return ".".join([str(i) for i in args])
 
     def sync(self):
         """Called after a new set of configurations is evaluated (and a possible reconfiguration was performed).

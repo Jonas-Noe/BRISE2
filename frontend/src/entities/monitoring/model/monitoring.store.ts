@@ -58,7 +58,7 @@ export const useMonitoringStore = defineStore('monitoring', () => {
    }
 
    function _processEvent(event:Event) {
-      console.log("Received event:", event);
+      //console.log("Received event:", event);
       
       // Distribute to registered listeners
       // TODO: Check for remove!
@@ -88,6 +88,7 @@ export const useMonitoringStore = defineStore('monitoring', () => {
          //    Get inital data (newer than whats in queue -> monitor already exists),
          //    get create event (same new data),
          //    get all other delayed events (only update (both))
+         console.log("Create event:", event)
          monitoringData.value[o_id] = parseJsonWithInfinity(event.data);
          return;
       }

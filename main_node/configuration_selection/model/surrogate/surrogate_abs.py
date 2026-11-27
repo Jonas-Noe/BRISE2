@@ -49,8 +49,8 @@ class Surrogate(MonitorableABC):
 
         super().__init__(no_monitoring=no_monitoring)
         self.whitelist_attributes(["feature_name", "multi_objective",
-                                   {"name": "surrogate_description", "value_type": "code"},
-                                   {"name": "objectives", "value_type": "code"}])
+                                   ("surrogate_description", "code"),
+                                   ("objectives", "code")])
 
     @abstractmethod
     def create(self, features: pd.DataFrame, labels: pd.DataFrame) -> bool:

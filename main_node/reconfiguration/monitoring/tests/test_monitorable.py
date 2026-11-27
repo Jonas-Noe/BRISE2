@@ -152,6 +152,42 @@ class TestMonitorable:
         assert monitored_object._attribute_data["name"]["value_type"] == "name"
         assert monitored_object._attribute_data["name"]["unit"] == None
 
+    def test_annotations(self):
+        """Test that the annotation commands are processed correctly"""
+        class TestObj(Monitorable):
+            def __init__(self):
+                super().__init__()
+
+                #@MWL
+                self.name = "John"
+                self.age = 23 #@MWL unit years
+
+                self.not_whitelisted = "Hello"
+
+                #@MWL type code
+                self.large_obj = {}
+
+        t = TestObj()
+
+        assert set(t._whitelist) == set(["name", "age", "large_obj"])
+        assert t._attribute_data["large_obj"]["value_type"] == "code"
+        assert t._attribute_data["age"]["unit"] == "years" and t._attribute_data["age"]["value_type"] is None
+
+        class TestObj2(Monitorable):
+            def __init__(self):
+                super().__init__()
+
+                #@MBL
+                self.name = "John" # Blacklisted
+                self.age = 23 #@MAD type int, unit years
+
+                self.city = "New York"
+
+        t = TestObj2()
+        attr = t.get_attributes()
+        assert "name" not in attr and "age" in attr and "city" in attr
+        assert t._attribute_data["age"]["value_type"] == "int" and t._attribute_data["age"]["unit"] == "years"
+
 def assert_event(event:dict, monitorable:Monitorable, not_send:bool=False):
     """Helper method to assert that a special event was send.
     Checks that alle keys that are present in `event`

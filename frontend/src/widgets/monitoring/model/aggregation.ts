@@ -1,17 +1,26 @@
 import type { MonitorData } from "../../../entities/monitoring/model/monitoring.types";
 import { matchesMonitorKeyPattern } from "../../../entities/monitoring/monitoring.utils";
 
+export const AGGREGATION_VISUAL_TYPES = [
+    {title: "Scatter/Line Plot", value: "plot_scatter"},
+    {title: "List", value: "list"}];
+
 export class AggregationBuilder {
     parentPattern:string
     aggregationData:string[]
+    name:string|null
+    visualType:string
     layout:Object|null
     dataFn:((a:Aggregation) => Object[])|null
 
     aggregations:Aggregation[]
 
-    constructor(parentPattern:string, aggregationData:string[], layout:Object|null=null, dataFn:((a:Aggregation) => Object[])|null=null) {
+    constructor(parentPattern:string, aggregationData:string[], name:string|null=null, visualType:string="plot_scatter", layout:Object|null=null, dataFn:((a:Aggregation) => Object[])|null=null) {
         this.parentPattern = parentPattern;
         this.aggregationData = aggregationData;
+        this.name = name;
+        this.visualType = visualType;
+        
         this.layout = layout;
         this.dataFn = dataFn;
 
@@ -40,7 +49,7 @@ export class AggregationBuilder {
         }        
 
         // Create new aggregation instance
-        const agg = new Aggregation(fullKey, this.aggregationData, this.layout, this.dataFn, monitors);
+        const agg = new Aggregation(fullKey, this.aggregationData, this.name, this.visualType, this.layout, this.dataFn, monitors);
         this.aggregations.push(agg);
         return agg;
     }
@@ -51,6 +60,8 @@ export class Aggregation {
     attributes:string[]
     runtimes:string[]
     includePatterns: String[]
+    name:string|null
+    visualType:string
     layout:Object|null
     dataFn:((a:Aggregation) => Object[])|null
 
@@ -64,9 +75,12 @@ export class Aggregation {
     */
 
     constructor(parentFullKey:string|null, aggregationData:string[],
+        name:string|null, visualType:string,
         layout:Object|null, dataFn:((a:Aggregation) => Object[])|null,
         monitors:MonitorData[]) {
         this.parentFullKey = parentFullKey;
+        this.name = name;
+        this.visualType = visualType;
         this.attributes = aggregationData.filter(i => i.includes(":ATTR:")).map(i => i.split(":ATTR:").pop());
         this.runtimes = aggregationData.filter(i => i.includes(":RUN:")).map(i => i.split(":RUN:").pop());
 

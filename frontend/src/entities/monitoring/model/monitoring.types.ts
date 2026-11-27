@@ -23,6 +23,7 @@ export type MonitorData = {
     obj_id: number;
     key: string;
     full_key: string,
+    id_key:string,
     obj_class: string;
     active: boolean;
     region: string|null,
@@ -89,7 +90,7 @@ export class MonitoringDataTree {
      * @returns The key of the monitor handling also grouping.
      */
     #getKey(monitor:MonitorData) {
-        return this.grouping ? this.grouping(monitor) : monitor.full_key;//Old: monitor.key + "_" + monitor.region + "_" + monitor.obj_id;
+        return this.grouping ? this.grouping(monitor) : monitor.id_key.toString();//Old: monitor.key + "_" + monitor.region + "_" + monitor.obj_id;
     }
 
     #insertIntoTree(monitor:MonitorData, parent:MonitorDataTreeEntry|null=null) {
@@ -158,7 +159,8 @@ export class MonitoringDataTree {
     }
 
     #isParent(parent:MonitorData, monitor:MonitorData) {
-        return monitor.key.startsWith(parent.key) && (parent.region === null || parent.region === monitor.region)
+        //return monitor.key.startsWith(parent.key) && (parent.region === null || parent.region === monitor.region)
+        return monitor.id_key.startsWith(parent.id_key);
     }
 
     createSubtree(nodeParent:MonitorData) {
@@ -215,6 +217,7 @@ export type TreeLike = {
 
 export class MonitorDataTreeEntry {
     key:string
+    groupKey:string
     monitors: MonitorData[]
     level: number
     children: {
@@ -224,6 +227,7 @@ export class MonitorDataTreeEntry {
 
     constructor(key:string, monitor:MonitorData|null, level:number) {
         this.key = key;
+        this.groupKey = monitor ? monitor.full_key : "";
         this.monitors = monitor ? [monitor] : [];
         this.level = level;
         this.children = {};
@@ -238,12 +242,29 @@ export class MonitorDataTreeEntry {
         }
     }
 
-    getParent() {
+    getMonitor() {
         if (this.monitors.length !== 1) {
             throw new Error("Unable to return parent of " + this.key + " Monitors: " + this.monitors.length);
         }
 
         return this.monitors[0];
+    }
+
+    /**
+     * Returns an object with the group keys and the corresponding children
+     */
+    getGroupedChildren() {
+        const groups = {} as {[groupKey:string]: MonitorDataTreeEntry[]};
+        for (const child of Object.values(this.children)) {
+            if (child.groupKey in groups) {
+                groups[child.groupKey].push(child);
+                continue;
+            }
+
+            groups[child.groupKey] = [child];
+        }
+
+        return groups;
     }
 
     /**

@@ -10,6 +10,7 @@ class MonitorData():
         self.obj_id = id(monitor_or_id) if is_monitor else 0
         self.key = comp_data["key"]
         self.full_key = comp_data.get("full_key", self.key) # e.g. Predictor.Model_1_REGION.Surrogate_2_OBJECTIVE (for efficient selection in the front-end)
+        self.id_key = comp_data.get("id_key", str(self.obj_id))
         self.active = comp_data["active"]
         self.region = comp_data.get("region", None)
         self.comp_data = dict([(k, v) for k, v in comp_data.items() if k not in ["key", "active", "region"]]) # Add additonal comp data (maybe create a class attribute out of them?)

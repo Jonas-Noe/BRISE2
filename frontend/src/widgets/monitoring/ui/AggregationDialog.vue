@@ -2,19 +2,28 @@
 import { computed, nextTick, ref, shallowRef } from 'vue';
 import { MonitorDataTreeEntry, MonitoringDataTree, type MonitorData, type MonitoringData, type TreeViewItem } from '../../../entities/monitoring/model/monitoring.types';
 import { keyWithoutEnumeration } from '../../../entities/monitoring/monitoring.utils';
-import { AggregationBuilder } from '../model/aggregation';
+import { AGGREGATION_VISUAL_TYPES, AggregationBuilder } from '../model/aggregation';
 
-const resultCallback = ref();
 
 const open = ref(false);
+
+// TreeView
 const selected = shallowRef<Array<TreeViewItem>>([]);
 
+// Error messages/snackbar
 const snackbar = ref(false);
 const snackbarText = ref();
 
+// Groupings
 const groupings = shallowRef([0]);// 0 -> component type, 1 -> region
+
+// Visual type
+const visualTypeSelected = shallowRef(AGGREGATION_VISUAL_TYPES[0].value);
+
+// Data
 const monitor = ref<MonitorData|null>();
 const data = ref<MonitoringData>();
+const resultCallback = ref();
 
 const items = computed(() => {
     if (data.value === undefined || monitor.value === undefined) {
@@ -34,29 +43,23 @@ const items = computed(() => {
     return viewItems;
 });
 
-function show(comp:MonitorData|null, monitoringData:MonitoringData, callback:(aggregation:Aggregation) => any) {
+function show(comp:MonitorData|null, monitoringData:MonitoringData, callback:(aggregationBuilder:AggregationBuilder) => any) {
     resultCallback.value = callback;
-    groupings.value = [0];
-    groupings.value = [];
 
-    data.value = undefined; // Display loading
-    open.value = true;
+    // Reset dialog
+    groupings.value = [0];
+    visualTypeSelected.value = AGGREGATION_VISUAL_TYPES[0].value;
 
     monitor.value = comp;
     data.value = monitoringData;
-    
-    // Not working
-    /*nextTick(() => {
-        
-    });*/
+
+    open.value = true;
 }
 
 function _addNodeToItems(node:MonitorDataTreeEntry, itemsParent:Object[]) {
-    const title = getGroupingFunction() !== null ? getGroupingFunction()(node.monitors[0]).split(".").pop() : node.monitors[0].key.split(".").pop()
-
     const item = {
         id: node.key,
-        title: title,
+        title: _getNodeTitle(node),
         children: [],
     } as TreeViewItem;
 
@@ -68,15 +71,15 @@ function _addNodeToItems(node:MonitorDataTreeEntry, itemsParent:Object[]) {
     }
 
     // Add attributes, runtimes, etc.
-    for (const monitor of node.monitors) {
-        for(const attr of Object.keys(monitor.attributes)) {
-            const id = node.key + "_attr_" + attr;
+    for (const m of node.monitors) {
+        for(const attr of Object.keys(m.attributes)) {
+            const id = node.key + ":ATTR:" + attr;
             if (item.children.find(i => i.id === id)) {
                 continue;
             }
 
             item.children.push({
-                id: node.key + "_attr_" + attr,
+                id: node.key + ":ATTR:" + attr,
                 title: attr,
                 prependIcon: "mdi-variable", 
                 treeEntry: node,
@@ -85,14 +88,14 @@ function _addNodeToItems(node:MonitorDataTreeEntry, itemsParent:Object[]) {
             });
         }
 
-        for(const run of Object.keys(monitor.runtimes)) {
-            const id = node.key + "_run_" + run;
+        for(const run of Object.keys(m.runtimes)) {
+            const id = node.key + ":RUN:" + run;
             if (item.children.find(i => i.id === id)) {
                 continue;
             }
 
             item.children.push({
-                id: node.key + "_run_" + run,
+                id: node.key + ":RUN:" + run,
                 title: run,
                 prependIcon: "mdi-timer",
                 treeEntry: node,
@@ -113,13 +116,33 @@ function _addNodeToItems(node:MonitorDataTreeEntry, itemsParent:Object[]) {
     }
 }
 
+function _getNodeTitle(node:MonitorDataTreeEntry) {
+    if (getGroupingFunction() === null) {
+        return node.monitors[0].key.split(".").pop()?.replaceAll("*", "");
+    }
+    
+    const groupName = getGroupingFunction()(node.monitors[0]);
+    return groupName.split(".").pop()?.replaceAll("*", ""); 
+}
+
 function getGroupingFunction() {
     const type = groupings.value.includes(0);
     const region = groupings.value.includes(0);
 
     if (type) {
+        const parentKey = !monitor.value ? "" : monitor.value.full_key;
+
         return (m:MonitorData) => {
-            return keyWithoutEnumeration(m.key);
+            if (m.full_key === parentKey) {
+                return m.full_key;
+            }
+
+            // Removes all other identifiers from the full key and replaces them
+            // with a * for old child features
+            const childParts = m.full_key.replace(parentKey + ".", "")
+                .split(".")
+                .map(i => i.split("_").shift());
+            return parentKey + (parentKey !== "" ? "." : "") + childParts.join("*.") + "*";
         }
     }
 
@@ -130,40 +153,22 @@ function getGroupingFunction() {
  * Build aggregation or show an error
  */
 function buildAggregation() {
-    console.log(selected.value);
-    
     if (selected.value.length === 0) {
         return showError("Please select at least 1 value!");
     }
 
     const parent = monitor.value;
-
-    // Build include function
-    const includeDataFn = (m:MonitorData) => {
-
+    if (parent === undefined) {
+        console.error("No monitor set as parent", parent);
+        return;
     }
 
-    const attributes = selected.value.filter(i => i.targetType === "attribute").map(i => i.targetName);
-    const runtimes = selected.value.filter(i => i.targetType === "runtime").map(i => i.targetName);
-
-    const includeFn = getIncludeFunction();
-
-    if (!includeFn) {
-        return showError("Grouping currently not supported!");
-    }
-
-    return new AggregationBuilder(parent, attributes, runtimes);
-}
-
-function getIncludeFunction() {
-    const type = groupings.value.includes(0);
-    const region = groupings.value.includes(0);
-
-    if (type && !region) {
-        return (m:MonitorData) => keyWithoutEnumeration(m.key).split(".").pop() 
-    }
-
-    return null;
+    return new AggregationBuilder(
+        parent === null ? "" : parent.full_key,
+        selected.value.map(i => i.id),
+        null,
+        visualTypeSelected.value
+    );
 }
 
 function showError(text:string) {
@@ -194,26 +199,43 @@ defineExpose({show});
         title="Create Aggregation"
       >
         <v-card-text>
-            <h4>Grouping</h4>
-            <v-chip-group
-                v-model="groupings"
-                column
-                multiple
-            >
-                <v-chip
-                    text="Component Type"
-                    variant="outlined"
-                    filter
-                />
+            <v-row class="align-end">
+                <v-col>
+                    <h4>Grouping</h4>
+                    <v-chip-group
+                        v-model="groupings"
+                        column
+                        multiple
+                    >
+                        <v-chip
+                            text="Component Type"
+                            variant="outlined"
+                            filter
+                        />
 
-                <v-chip
-                    text="Region"
-                    variant="outlined"
-                    filter
-                />
-            </v-chip-group>
+                        <v-chip
+                            text="Region"
+                            variant="outlined"
+                            filter
+                        />
+                    </v-chip-group>
 
-            <p v-for="s in selected" :key="s.id">{{ s.id }}</p>
+                    <p v-for="s in selected" :key="s.id">{{ s.id }}</p>
+                </v-col>
+
+                <v-col>
+                    <v-select
+                        v-model="visualTypeSelected"
+                        label="Visual Type"
+                        :items=AGGREGATION_VISUAL_TYPES
+                        item-title="title"
+                        item-value="value"
+                        variant="outlined"
+                        density="compact"
+                    />
+                </v-col>
+            </v-row>
+            
 
             <v-divider></v-divider>
 
