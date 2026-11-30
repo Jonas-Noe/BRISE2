@@ -77,7 +77,7 @@ class TestReconfigurationMonitor:
         data = reconf_monitor.monitor_data
 
         # 1 Predictor
-        assert any([d.obj_class == "Predictor" and id(self.cs.predictor) == d.obj_id and d.key == "Predictor" for d in data.values()])
+        assert any([d.obj_class == "Predictor" and self.cs.predictor.uuid == d.obj_id and d.key == "Predictor" for d in data.values()])
         assert_key_class_amount(data, "Predictor", "Predictor", 1)
         assert_obj_matches_monitor_obj(data, "Predictor", "Predictor", self.cs.predictor)
 
@@ -148,7 +148,7 @@ def assert_obj_matches_monitor_obj(data:dict, key:str, obj_class:str, compare_li
     assert len(monitor_comps) == len(compare_list), "Mismatching length of found monitored objects and compare list"
 
     for i, c in enumerate(monitor_comps):
-        assert c.obj_id == id(compare_list[i])
+        assert c.obj_id == compare_list[i].uuid
 
 def assert_key_amount(data:dict, key:str, amount:int):
     assert len([d for d in data.values() if d.key == key]) == amount, f'Mismatch between expected and found monitor objects with key: {key}'

@@ -13,6 +13,8 @@ class CompositeSurrogate(Surrogate):
         self.model_name = model_name # Only for monitoring
         self.model_id = model_id # Only for monitoring
 
+        self.used = False # For monitoring to check if the surrogate was used for real prediction
+
         #logging.getLogger("monitor_logger").info("Created Composite Surrogate. ID: %s Stack: %s", id(self), "".join(traceback.format_stack()))
 
         objectives = {}
@@ -29,6 +31,8 @@ class CompositeSurrogate(Surrogate):
         self.multi_objective = True
         if surrogates:
             self.mapping_config_transformer_parameter = surrogates[0].mapping_config_transformer_parameter
+
+        self.whitelist_attributes(["used"])
 
     @Surrogate.monitor_runtime()
     def create(self, features: pd.DataFrame, labels: pd.DataFrame) -> bool:

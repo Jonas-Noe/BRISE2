@@ -3,6 +3,7 @@ import time
 import logging
 import inspect
 import linecache
+import uuid
 from abc import ABCMeta
 from contextlib import contextmanager
 
@@ -30,6 +31,7 @@ class Monitorable:
             return
 
         self.active = True
+        self.uuid = str(uuid.uuid4())
         self._created = int(time.time() * 1000)
         self._runtimes = {} # Keeps track of current runtime measurements
 
@@ -37,10 +39,10 @@ class Monitorable:
 
         # Whitelist and blacklist for attribute tracking
         self._whitelist = None
-        self._blacklist = ["_blacklist", "_runtimes", "_whitelist", "_attribute_data", "_created", "instances", "experiment_id", "active", "allow_registration"]
+        self._blacklist = ["_blacklist", "_runtimes", "_whitelist", "_attribute_data", "_created", "instances", "experiment_id", "active", "allow_registration", "uuid"]
 
         Monitorable.instances.append(self)
-        self.logger.debug("New instance created: %s ID: %s", self.__class__.__name__, id(self))
+        self.logger.debug("New instance created: %s ID: %s", self.__class__.__name__, self.uuid)
 
     def __setattr__(self, name, value):
         """Added default behavior to notify on value change. Does not affect lists, dicts, etc."""
@@ -293,13 +295,11 @@ class Monitorable:
             raise Exception("experiment_id of this class must be set")
 
         event.update({
-            "obj_id": id(self),
-            #"class_name": str(type(self).__name__),
-            #"module": str(self.__class__.__module__)
+            "obj_id": self.uuid,
         })
         
         #print("Monitor Event published:", event)
-        self.logger.debug("Monitor published event: %s %s %s", str(self), event, id(self))
+        self.logger.debug("Monitor published event: %s %s %s", str(self), event, self.uuid)
         publish("reconf_monitor_event_exchange", Monitorable.experiment_id, json.dumps(event))
 
     @classmethod

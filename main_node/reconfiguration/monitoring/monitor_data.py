@@ -4,10 +4,10 @@ from reconfiguration.monitoring.monitorable import Monitorable
 
 class MonitorData():
     """Holds collected data of a monitorable object. Itself is no longer linked to it to allowed it to be deleted by the gc."""
-    def __init__(self, monitor_or_id:Monitorable|int, comp_data:dict):
-        is_monitor = not isinstance(monitor_or_id, int)
+    def __init__(self, monitor_or_id:Monitorable|str, comp_data:dict):
+        is_monitor = isinstance(monitor_or_id, Monitorable)
 
-        self.obj_id = id(monitor_or_id) if is_monitor else 0
+        self.obj_id = monitor_or_id.uuid if is_monitor else "0"
         self.key = comp_data["key"]
         self.full_key = comp_data.get("full_key", self.key) # e.g. Predictor.Model_1_REGION.Surrogate_2_OBJECTIVE (for efficient selection in the front-end)
         self.id_key = comp_data.get("id_key", str(self.obj_id))
@@ -53,11 +53,19 @@ class MonitorData():
         event.update(self.runtimes[name][-1]) # Add value and timestamp 
         return event
 
+    def change_data(self, attr_name:str, new_value):
+        """Change monitor data like the active state"""
+        if not hasattr(self, attr_name):
+            raise Exception("Unable to change data value. Does not exist!")
+
+        setattr(self, attr_name, new_value)
+        return self._event_header("monitor_data_change", {"name": attr_name, "value": new_value})
+
     def _time_stamped_value(self, value):
         """Converts the value into a dict with `value` and `timestamp` as key."""
         # Take string values from complex objects
         if value is not None and not isinstance(value, (str, int, float))\
-            and not (isinstance(value, list) and all([isinstance(e, (str, int, float)) for e in value])):
+            and not (isinstance(value, list) and not all([isinstance(e, (str, int, float)) for e in value])):
             value = str(value)
 
         return {"value": value, "timestamp": int(time.time() * 1000)}

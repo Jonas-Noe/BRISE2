@@ -201,7 +201,7 @@ class Model(Monitorable):
         """
         Encapsulates all model related functionality.
         """
-        self.created_surrogates_descriptions_and_objectives_and_optimizer_descriptions = []  # clean up descriptions for transfer learning
+        self.created_surrogates_descriptions_and_objectives_and_optimizer_descriptions.clear()  # clean up descriptions for transfer learning
 
         # handle multiple objectives
         names_of_parameters = [p.name for p in parameters]
@@ -286,8 +286,8 @@ class Model(Monitorable):
                 if len(csi) != len(self.objectives) or len(csi) == 1:
                     continue
                 
-                cs = CompositeSurrogate(csi, self.region, model_name=self.model_name, model_id=id(self))
-                logging.getLogger("monitor_logger").info("Created CS with id: %s", id(cs))
+                cs = CompositeSurrogate(csi, self.region, model_name=self.model_name, model_id=self.uuid)
+                logging.getLogger("monitor_logger").info("Created CS with id: %s", cs.uuid)
                 surrogates_for_outer_validation.append(cs)
                 
         else:
@@ -340,8 +340,13 @@ class Model(Monitorable):
                             "Optimizer": optimizer.optimizer_description} | {"Objectives_optimizer": objective})
                     optimized = optimizer.optimize(s)
                     optimized_full = pd.concat([optimized_full, optimized])
+
+                if isinstance(s, CompositeSurrogate):
+                    s.used = True
         else:
             composite_surrogate: CompositeSurrogate = created_surrogates[0]
+            composite_surrogate.used = True
+
             for s in composite_surrogate.surrogates:
                 for optimizer, objective in self.mapping_optimizer_objective.items():
                     if s.objectives == objective:
@@ -360,5 +365,13 @@ class Model(Monitorable):
             names_and_objectives = [r.name for r in self.region] + ["Y"]
 
         selected_candidates = self.candidate_selector.select_candidates(optimized_full[names_and_objectives])
+
+        # Update for monitoring (manually because lists can not be watched with append + no empty list will be tracked)
+        
+        if self.mo_handling_surrogate_type is not None: #and self.mo_handling_surrogate_type != "Scalar":# ? Can Scalar created surrogates change?
+            self.attribute_value_changed(
+                "created_surrogates_descriptions_and_objectives_and_optimizer_descriptions",
+                self.created_surrogates_descriptions_and_objectives_and_optimizer_descriptions
+            )
 
         return pd.DataFrame(selected_candidates)

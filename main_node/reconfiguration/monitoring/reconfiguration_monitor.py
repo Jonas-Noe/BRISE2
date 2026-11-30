@@ -37,7 +37,7 @@ class ReconfigurationMonitor(metaclass=Singleton):
 
         # Data
         self.monitor_data = {
-            0: MonitorData(0, {"key": "General", "active": True})
+            "0": MonitorData("0", {"key": "General", "active": True})
         }
 
         self.not_synced = []
@@ -58,7 +58,7 @@ class ReconfigurationMonitor(metaclass=Singleton):
         self._register_monitors(send_to_front_end=False)
 
         # Load general info
-        generalData = self.monitor_data[0]
+        generalData = self.monitor_data["0"]
         generalData.add_attribute_change("Start Time", int(time.time() * 1000), value_type="timestamp")
         self._update_general_data(publish=False)
 
@@ -77,12 +77,22 @@ class ReconfigurationMonitor(metaclass=Singleton):
             cls_name = monitor.__class__.__name__
             print(cls_name)
             processed.append(monitor)
+
+            lookup = self._lookup_comp(monitor)
+            full_key = lookup.get("full_key", lookup.get("key"))
+
+            # Update active state (assume if another component is active old ones are inactive -> otherwise create lookup from full key!)
+            if lookup["active"] is True:
+                for data in self.monitor_data.values():
+                    if data.full_key == full_key:
+                        events.append(data.change_data("active", False))
             
-            id_ = id(monitor)
+            id_ = monitor.uuid
             if id_ in self.monitor_data:
                 # Mark monitor as synced (data is already added and up to date in this module but front-end never received anything for this monitor)
                 if id_ not in self.not_synced:
-                    self.logger.error("Monitor should not longer be saved in Monitorable.instances: %s", monitor)
+                    self.logger.error("Monitor should not longer be saved in Monitorable.instances: %s", id_)
+                    continue
                     raise Exception("Monitor should not be registered! Code bug!", monitor)
 
                 self.not_synced.remove(id_) # Allow front-end events
@@ -110,7 +120,7 @@ class ReconfigurationMonitor(metaclass=Singleton):
     def _lookup_comp(self, comp):
         """Collect data about the monitored component. Returns a dict with the keys `vp` (variation point), `active` (component currently in use)."""
         default = {"key": None, "active": True}
-        pred_id = str(id(self.cs.predictor))
+        pred_id = str(self.cs.predictor.uuid)
 
         if isinstance(comp, Experiment):
             return {"key": "Experiment", "active": self.cs.experiment == comp}
@@ -122,14 +132,14 @@ class ReconfigurationMonitor(metaclass=Singleton):
             key = "Predictor." + comp.model_name
             return {"key": key,
                     "full_key": key + self._region_substr(comp),
-                    "id_key": self._id_key(pred_id, id(comp)),
+                    "id_key": self._id_key(pred_id, comp.uuid),
                     "active": comp in self.cs.predictor.mapping_region_model.values(),
                     "region": comp.region[0].name}
 
         if isinstance(comp, CompositeSurrogate):
             return {"key": "Predictor." + comp.model_name + ".CompositeSurrogate",
                     "full_key": "Predictor." + comp.model_name + self._region_substr(comp) + ".CompositeSurrogate",
-                    "id_key": self._id_key(pred_id, comp.model_id, id(comp)),
+                    "id_key": self._id_key(pred_id, comp.model_id, comp.uuid),
                     "active": False,
                     "region": comp.region[0].name,
                     "objectives": comp.objectives}
@@ -141,7 +151,7 @@ class ReconfigurationMonitor(metaclass=Singleton):
                         model_key = "Predictor." + model.model_name
                         return {"key": model_key + "." + model.get_surrogate_vp(comp),
                                 "full_key": model_key + self._region_substr(model) + "." + model.get_surrogate_vp(comp) + self._objective_substr(objectives),
-                                "id_key": self._id_key(pred_id, id(model), id(surrogate)),
+                                "id_key": self._id_key(pred_id, model.uuid, surrogate.uuid),
                                 "active": True,
                                 "region": surrogate.region[0].name,
                                 "objectives": objectives}
@@ -159,7 +169,7 @@ class ReconfigurationMonitor(metaclass=Singleton):
                         model_key = "Predictor." + model.model_name
                         return {"key": model_key + "." + model.get_optimizer_vp(comp),
                                 "full_key": model_key + self._region_substr(model) + "." + model.get_optimizer_vp(comp) + self._objective_substr(objectives),
-                                "id_key": self._id_key(pred_id, id(model), id(comp)),
+                                "id_key": self._id_key(pred_id, model.uuid, comp.uuid),
                                 "active": True,
                                 "region": optimizer.region[0].name,
                                 "objectives": objectives}
@@ -171,7 +181,7 @@ class ReconfigurationMonitor(metaclass=Singleton):
                     model_key = "Predictor." + model.model_name
                     return {"key": model_key + ".CandidateSelector",
                             "full_key": model_key + self._region_substr(model) + ".CandidateSelector",
-                            "id_key": self._id_key(pred_id, id(model), id(comp)),
+                            "id_key": self._id_key(pred_id, model.uuid, comp.uuid),
                             "active": True,
                             "region": model.region[0].name}
             
@@ -184,7 +194,7 @@ class ReconfigurationMonitor(metaclass=Singleton):
                     external = model.external_validator == comp
                     return {"key": model_key + ".Validator",
                             "full_key": model_key + self._region_substr(model) + ".Validator" + self._objective_substr(comp.objectives) + ("_" + ("External" if external else "Internal")),
-                            "id_key": self._id_key(pred_id, id(model), id(comp)),
+                            "id_key": self._id_key(pred_id, model.uuid, comp.uuid),
                             "external": external,
                             "active": True,
                             "objectives": comp.objectives,
@@ -227,7 +237,7 @@ class ReconfigurationMonitor(metaclass=Singleton):
 
     def _update_general_data(self, publish:bool=True):
         """Collects and updates general data of the framework, i.e. data that is not connected via a monitor."""
-        generalData = self.monitor_data[0]
+        generalData = self.monitor_data["0"]
         events = []
 
         events.append(generalData.add_attribute_change("CPU", psutil.cpu_percent()))
@@ -252,7 +262,7 @@ class ReconfigurationMonitor(metaclass=Singleton):
 
             # Check if object is registered
             if obj_id not in self.monitor_data:
-                monitor_matches = list(filter(lambda i: id(i) == obj_id, Monitorable.instances))
+                monitor_matches = list(filter(lambda i: i.uuid == obj_id, Monitorable.instances))
 
                 # No unregistered monitor found for this event
                 if len(monitor_matches) == 0:
@@ -284,9 +294,7 @@ class ReconfigurationMonitor(metaclass=Singleton):
 
     def _create_monitor_data(self, monitor:Monitorable, publish=True):
         """Create and add the monitor data and return the front-end creation event"""
-        obj_id = id(monitor)
-
-        self.monitor_data[obj_id] = MonitorData(monitor, self._lookup_comp(monitor))
+        self.monitor_data[monitor.uuid] = MonitorData(monitor, self._lookup_comp(monitor))
         event = self._create_monitor_create_event(monitor)
         
         if not publish:
@@ -297,7 +305,7 @@ class ReconfigurationMonitor(metaclass=Singleton):
 
     def _create_monitor_create_event(self, monitor:Monitorable):
         """Return the front-end create event for a montitor that already has data in self.monitoring_data"""
-        obj_id = id(monitor)
+        obj_id = monitor.uuid
 
         try:
             return {"type": "create",
@@ -373,7 +381,7 @@ class ReconfigurationMonitor(metaclass=Singleton):
             if 0 not in self.monitor_data:
                 time.sleep(3)
 
-            general = self.monitor_data[0]
+            general = self.monitor_data["0"]
             event_one = general.add_attribute_change("CPU", random.randint(10, 20))
             time.sleep(0.5)
             event_two = general.add_attribute_change("CPU", random.randint(21, 30))
@@ -396,7 +404,7 @@ class ReconfigurationMonitor(metaclass=Singleton):
                 print("NOOO wait")
                 time.sleep(3)
 
-            general = self.monitor_data[0]
+            general = self.monitor_data["0"]
 
             for _ in range(5):
                 self._publish_to_front_end(general.add_attribute_change("CPU", random.randint(10, 30)))
@@ -413,7 +421,7 @@ class ReconfigurationMonitor(metaclass=Singleton):
 
             # Simulate runtime measurement
             pred = self.cs.predictor
-            if id(pred) not in self.monitor_data:
+            if pred.uuid not in self.monitor_data:
                 time.sleep(3)
                 continue
 
@@ -436,8 +444,8 @@ class ReconfigurationMonitor(metaclass=Singleton):
             #self._update_general_data()
 
             # Clear to not waste too much mem
-            if len(self.monitor_data[id(pred)].runtimes["test_runtime"]) >= 20:
-                self.monitor_data[id(pred)].runtimes.clear()
+            if len(self.monitor_data[pred.uuid].runtimes["test_runtime"]) >= 20:
+                self.monitor_data[pred.uuid].runtimes.clear()
                 print("Cleared data")
 
     class _EventServiceConnection(RabbitMQConnection):
