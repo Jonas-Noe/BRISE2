@@ -1,4 +1,4 @@
-import type { MonitorData } from "../../../entities/monitoring/model/monitoring.types";
+import type { MonitorData, MonitoringData } from "../../../entities/monitoring/model/monitoring.types";
 import { matchesMonitorKeyPattern } from "../../../entities/monitoring/monitoring.utils";
 
 export const AGGREGATION_VISUAL_TYPES = [
@@ -12,10 +12,14 @@ export class AggregationBuilder {
     visualType:string
     layout:Object|null
     dataFn:((a:Aggregation) => Object[])|null
+    createConditions:((data:MonitoringData, monitor:MonitorData|null) => boolean)|null
 
     aggregations:Aggregation[]
 
-    constructor(parentPattern:string, aggregationData:string[], name:string|null=null, visualType:string="plot_scatter", layout:Object|null=null, dataFn:((a:Aggregation) => Object[])|null=null) {
+    constructor(parentPattern:string, aggregationData:string[],
+        name:string|null=null, visualType:string="plot_scatter",
+        layout:Object|null=null, dataFn:((a:Aggregation) => Object[])|null=null,
+        createConditions:((data:MonitoringData, monitor:MonitorData|null) => boolean)|null=null) {
         this.parentPattern = parentPattern;
         this.aggregationData = aggregationData;
         this.name = name;
@@ -23,8 +27,17 @@ export class AggregationBuilder {
         
         this.layout = layout;
         this.dataFn = dataFn;
+        this.createConditions = createConditions;
 
         this.aggregations = [];
+    }
+
+    createConditionsMatch(monitoringData:MonitoringData, monitor:MonitorData|null) {
+        if (!this.createConditions) {
+            return true;
+        }
+
+        return this.createConditions(monitoringData, monitor);
     }
 
     isHolder(monitor:MonitorData) {

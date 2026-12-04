@@ -19,3 +19,11 @@ export function parseJsonWithInfinity(raw: string): any {
       return value
    })
 }
+
+export function parseAttributeJson(raw:string) {
+   raw = raw.replaceAll("'", '"')
+            .replaceAll("False", "false")
+            .replaceAll("True", "true");
+
+   return parseJsonWithInfinity(raw);
+}

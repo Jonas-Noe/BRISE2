@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted, watch, watchEffect, nextTick } from 'vue'
 import { MainEvent, useMainEventStore } from '../../../entities/main';
+import PlotlyRenderer from './PlotlyRenderer.vue';
 
 const props = defineProps({
     name: {
@@ -27,19 +28,18 @@ const currentValue = computed(() => {
     return props.valueHistory[props.valueHistory.length - 1];
 });
 
-// Ploty
-const store = useMainEventStore();
-const plotId = "plot-" + props.id;
-let renderInterval: ReturnType<typeof setInterval> | null = null;
-
-// Render updates
-watch(props.valueHistory, () => {
-    renderPlot();
-});
-
-function formatTimestamp(t:number) {
-    const d = new Date(t);
-    return d.toTimeString().split(" ")[0] + "." + d.getMilliseconds();
+const layout = {
+    margin: { l: 0, r: 0, b: 0, t: 10 },
+    xaxis: {
+        showgrid: false,
+        automargin: true,
+        type: 'date',
+    },
+    yaxis: {
+        autorange: true,
+        showgrid: false,
+        automargin: true,
+    }
 }
 
 function avg() {
@@ -66,15 +66,8 @@ function max() {
     return Math.max(...props.valueHistory.filter(i => i.value !== null).map(i => i.value));
 }
 
-function render() {
-    const Plotly = store.plotlyInstance;
-    const plotDiv = document.getElementById(plotId);
-
-    if (!Plotly || !plotDiv) {
-        return false;
-    }
-    
-    var data = [
+const data = computed(() => {
+    return [
         {
             x: props.valueHistory.slice().map(i => i.timestamp),
             y: props.valueHistory.slice().map(i => i.value),
@@ -82,63 +75,6 @@ function render() {
             fill: 'tonexty'
         }
     ];
-
-    var layout = {
-        margin: { l: 35, r: 0, b: 30, t: 30 },
-        xaxis: {
-            showgrid: false,
-            type: 'date',
-        },
-        yaxis: {
-            autorange: true,
-            showgrid: false,
-        }
-    }
-
-    Plotly.react(plotDiv, data, layout, {displaylogo: false, responsive: true});
-    return true;
-}
-
-function renderPlot() {
-    // Still trying
-    if (renderInterval != null) {
-        return;
-    }
-
-    // Try to render before starting the interval
-    if(render() === true) {
-        return;
-    }
-
-    renderInterval = setInterval(() => {
-        if (!document.getElementById(plotId)) {
-            return;
-        }
-
-        if (renderInterval) {
-            clearInterval(renderInterval);
-        }
-        
-        render();
-        renderInterval = null;
-    }, 300);
-}
-
-onMounted(() => {
-    renderPlot();
-});
-
-onUnmounted(() => {
-    if (renderInterval) {
-        clearInterval(renderInterval);
-    }
-
-    const element = document.getElementById(plotId);
-    const Plotly = store.plotlyInstance;
-
-    if (element && Plotly) {
-        Plotly.purge(element)
-    }
 });
 
 </script>
@@ -159,16 +95,12 @@ onUnmounted(() => {
         </template>
 
         <template v-slot:text v-if="valueHistory.length >= 2">
-            <div :id="plotId" style="width:100%; height:200px;"></div>
+            <PlotlyRenderer
+                :data="data"
+                :layout="layout"
+            />
         </template>
     </v-card>
-    <!--<div class="header mb-2">
-        <h4>{{ name }}</h4>
-        <p>Current: <span>{{ currentValue.value }}</span></p>
-    </div>
-
-
-    <div :id="'plot-' + name" style="width:100%; height:300px;"></div>-->
 
 </template>
 

@@ -11,12 +11,14 @@ const props = defineProps({
         type: Object,
         required: false,
         default: {
-            margin: { l: 30, r: 30, b: 30, t: 30 },
+            margin: { l: 0, r: 0, b: 0, t: 10 },
             xaxis: {
-                autorange: true
+                autorange: true,
+                automargin: true
             },
             yaxis: {
-                autorange: true
+                autorange: true,
+                automargin: true
             }
         }
     },
@@ -32,6 +34,8 @@ const store = useMainEventStore();
 const plotId = "plot-" + crypto.randomUUID();
 const plotEl = useTemplateRef("plot-div");
 let renderInterval: ReturnType<typeof setInterval> | null = null;
+let resizeObserver: ResizeObserver|null = null;
+let observing = false;
 
 watch(props, () => {
     renderPlot();
@@ -43,6 +47,12 @@ function render() {
     }
 
     store.plotlyInstance.react(plotEl.value, props.data, props.layout, {displaylogo: false, responsive: true});
+    
+    if (resizeObserver && !observing) {
+        resizeObserver.observe(plotEl.value);
+        observing = true;
+    }
+
     return true;
 }
 
@@ -73,6 +83,16 @@ function renderPlot() {
 
 onMounted(() => {
     renderPlot();
+
+    resizeObserver = new ResizeObserver((entries) => {
+        if (!store.plotlyInstance || !plotEl.value) {
+            return;
+        }
+
+        if (entries[0].contentRect.height > 0) {
+            store.plotlyInstance.Plots.resize(plotEl.value);
+        }
+    });
 });
 
 onUnmounted(() => {
@@ -82,6 +102,10 @@ onUnmounted(() => {
 
     if (plotEl.value && store.plotlyInstance) {
         store.plotlyInstance.purge(plotEl.value)
+    }
+
+    if (resizeObserver) {
+        resizeObserver.disconnect();
     }
 });
 </script>

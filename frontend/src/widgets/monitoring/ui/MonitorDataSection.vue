@@ -6,9 +6,8 @@ import CodeBlock from './CodeBlock.vue';
 import TextHistory from './TextHistory.vue';
 import type { AttributeData } from '../model/attribute-data.types.ts';
 import RawDataDialog from './RawDataDialog.vue';
-import type { Aggregation } from '../model/aggregation.ts';
-import AggregationUI from './AggregationUI.vue';
-import AggregationSection from './AggregationSection.vue';
+import AggregationSection from './aggregation/AggregationSection.vue';
+import { useMonitoringStore } from '../../../entities/monitoring/model/monitoring.store.ts';
 
 const props = defineProps({
     treeEntries: {
@@ -16,6 +15,8 @@ const props = defineProps({
         required: true
     }
 });
+
+const monitoringStore = useMonitoringStore();
 
 const activeEntryKey = shallowRef(getActiveEntry().key);
 const entrySelectionItems = props.treeEntries.map(e => {
@@ -37,7 +38,8 @@ defineEmits(["create-aggregation"]);
 const openSubPanels = ref([]);
 
 const valueTypeProcessing = {
-    timestamp: (t:any) => new Date(t).toLocaleString()
+    timestamp: (t:any) => new Date(t).toLocaleString(),
+    code: (t:any) => t instanceof String ? t.toString() : t
 }
 
 const stringTypes = ["string", "timestamp", "static"];
@@ -118,14 +120,14 @@ function getPanelTitle(d:MonitorData) {
 function getActiveEntry() {
     const active = props.treeEntries.filter(m => m.getMonitor().active);
     if (active.length === 0) {
-        return props.treeEntries.slice().sort((a, b) => a.getMonitor().created - b.getMonitor().created)[0]; // Return newest
+        return props.treeEntries.slice().sort((a, b) => b.getMonitor().created - a.getMonitor().created)[0]; // Return newest
     }
 
     if (active.length === 1) {
         return active[0];
     }
 
-    return active.sort((a, b) => a.getMonitor().created - b.getMonitor().created)[0];
+    return active.sort((a, b) => b.getMonitor().created - a.getMonitor().created)[0];
 }
 
 </script>
@@ -133,7 +135,7 @@ function getActiveEntry() {
 <template>
     <div class="d-flex flex-row ga-2">
         <v-btn
-            @click="$emit('create-aggregation', monitorData)"
+            @click="monitoringStore.openAggregationDialog(monitorData)"
             text="Create aggregation"
             variant="tonal"
             class="mb-2"
@@ -172,7 +174,7 @@ function getActiveEntry() {
                 <CodeBlock
                     v-if="item.value_type === 'code'"
                     class="my-2 w-100"
-                    :code="item.value.toString()">
+                    :code="item.value">
                 </CodeBlock>
                 
                 <TextHistory
@@ -243,7 +245,7 @@ function getActiveEntry() {
     <v-row v-if="activeEntry.children">
         <v-expansion-panels
             gap
-            class="pa-3"
+            class="pa-3 mt-3"
             multiple v-model="openSubPanels"
         >
 

@@ -6,11 +6,14 @@ import MonitorDataSection from './MonitorDataSection.vue';
 import TextHistory from './TextHistory.vue';
 import ValueHistory from './ValueHistory.vue';
 import { onMounted, ref, computed, watch, useTemplateRef } from 'vue';
-import AggregationDialog from './AggregationDialog.vue';
 import RawDataDialog from './RawDataDialog.vue';
 import type { ComponentExposed } from 'vue-component-type-helpers'
 import { Aggregation, AggregationBuilder } from '../model/aggregation.ts';
-import AggregationSection from './AggregationSection.vue';
+import AggregationSection from './aggregation/AggregationSection.vue';
+import AggregationDialog from './aggregation/AggregationDialog.vue';
+import { parseAttributeJson, parseJsonWithInfinity } from '../../../shared/lib/parseJsonWithInfinity.ts';
+import { timestamp } from 'rxjs';
+import { AGGREGATION_PRESETS } from '../model/aggregation-presets.ts';
 
 const topLevelOrder = [
     "General",
@@ -25,12 +28,7 @@ const openPanels = ref(['General', 'Predictor', 'Experiment']);
 const aggregationDialog = useTemplateRef<ComponentExposed<typeof AggregationDialog>>("aggregationDialog");
 
 // Templates are used to create aggreations for certain/multiple monitor components
-const aggregationBuilders = ref<AggregationBuilder[]>([
-    new AggregationBuilder("General", ["General:ATTR:CPU", "General:ATTR:Memory"], "CPU Memory comparisson"),
-    //new AggregationBuilder("Predictor", ["Predictor:RUN:test_runtime", "Predictor:RUN:test_runtime_2"]),
-    new AggregationBuilder("Predictor.Model*", ["Predictor.Model*.Surrogate*:ATTR:feature_name"], "Surrogate Types", "list")
-]);
-
+const aggregationBuilders = ref<AggregationBuilder[]>(AGGREGATION_PRESETS);
 const noParentAggregations = ref<Aggregation[]>([]);
 
 onMounted(() => {
@@ -73,6 +71,7 @@ const componentGroups = computed(() => {
     // Re calc "root"/no parent aggregations
     noParentAggregations.value = aggregationBuilders.value
         .filter(b => b.parentPattern === "")
+        .filter(b => b.createConditionsMatch(monitoringData.value, null))
         .map(b => b.createAggregation(null, monitorValues));
 
     // Custom tree, that handles models as root level elements
@@ -100,6 +99,10 @@ const componentGroups = computed(() => {
             for (const node of entry.nodeIterator()) {
                 node.aggregations = node.aggregations ? node.aggregations : [];
 
+                if (!template.createConditionsMatch(monitoringData.value, node.getMonitor())) {
+                    continue;
+                }
+
                 if (template.isHolder(node.getMonitor())) {
                     const agg = template.createAggregation(node.getMonitor(), monitorValues);
                     node.aggregations.push(agg);
@@ -109,44 +112,8 @@ const componentGroups = computed(() => {
     });
 
     console.log(monitoringDataTree.value?.tree);
-
-    return subtrees;
-    /*
-    let groups = {} as {
-        [parentFullKey:string]:{
-            parent: MonitorData,
-            children: MonitorData[],
-            aggregations: Array<Aggregation>
-        }
-    };
-
-    topLevelComponents.value.forEach(parentComp => {
-        const pFullKey = parentComp.full_key;
-
-        groups[pFullKey] = {parent: parentComp, children: [], aggregations: []};
-
-        // Add aggregations (only top level)
-        for (const template of aggregationBuilders.value) {
-            if (template.isHolder(parentComp)) {
-                const agg = template.createAggregation(parentComp, Object.values(monitoringData.value));
-                groups[pFullKey].aggregations.push(agg);
-            }
-        }
-
-        Object.values(monitoringData.value).forEach(comp => {
-            if (topLevelComponents.value.includes(comp)) {
-                return;
-            }
-
-            // Fix with full key
-            if (comp.key !== parentComp.key && comp.key.startsWith(parentComp.key) && comp.region === parentComp.key) {
-                groups[pFullKey].children.push(comp);
-                return;
-            }
-        });
-    });
     
-    return groups;*/
+    return subtrees;
 });
 
 function showAll() {
@@ -174,9 +141,11 @@ function openAggregationDialog(comp: MonitorData|null) {
     aggregationDialog.value?.show(comp, monitoringData.value, (builder) => {
         aggregationBuilders.value.push(builder);
         console.log("Build:", builder);
-        
     });
 }
+
+// Set dialog callback
+monitoringStore.openAggregationDialog = openAggregationDialog
 
 </script>
 

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import { Aggregation } from '../model/aggregation';
+import { Aggregation } from '../../model/aggregation.ts';
 import AggregationUI from './AggregationUI.vue';
 
 const props = defineProps({
@@ -29,7 +29,7 @@ const noChartAggregations = computed(() => {
         
         <v-row class="mb-2" v-if="chartAggregations.length > 0">
             <template v-for="agg, i in chartAggregations" :key="'aggr-chart-' + i">
-                <v-col cols="3" class="col-wrap">
+                <v-col cols="2" class="col-wrap">
                     <AggregationUI
                         :aggregation="agg"
                     />
@@ -53,7 +53,7 @@ const noChartAggregations = computed(() => {
     }
 
     .col-wrap {
-        flex: 1 1 33%; 
+        flex: 1 1 50%; 
         
         max-width: 100% !important;
     }

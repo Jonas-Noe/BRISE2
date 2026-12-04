@@ -4,12 +4,12 @@ import { stompClient } from '../../../shared/api/stomp.client'
 import { parseJsonWithInfinity, stringifyWithInfinity } from '../../../shared/lib'
 import { requestMonitoringData } from '../api/monitoring.api.store'
 import type { RxStompState } from '@stomp/rx-stomp'
-import { MonitoringDataTree, type MonitoringData } from './monitoring.types'
+import { MonitoringDataTree, type MonitorData, type MonitoringData } from './monitoring.types'
 import { watch } from 'vue'
 
 type Event = {
    type:String,
-   obj_id:Number,
+   obj_id:String,
    key:String,
    name?:string,
    value?:string | Number | Boolean
@@ -27,6 +27,8 @@ export const useMonitoringStore = defineStore('monitoring', () => {
 
       return new MonitoringDataTree(monitoringData.value);
    });
+
+   const openAggregationDialog = ref<(m:MonitorData|null) => void>((m) => {});
 
    const isConnected = ref(false)
    async function connStateChanged(state:RxStompState) {
@@ -80,7 +82,7 @@ export const useMonitoringStore = defineStore('monitoring', () => {
          return;
       }
 
-      const o_id = Number(event.obj_id);
+      const o_id = String(event.obj_id);
 
       // Handle create event
       if (event.type === "create") {
@@ -120,6 +122,11 @@ export const useMonitoringStore = defineStore('monitoring', () => {
 
             // Create runtime entry
             monitoringData.value[o_id].attributes[event.name] = {value_type: event.value_type ? event.value_type : null, values: [attrEntry]};
+            break;
+
+         case "monitor_data_change":
+            console.log("Event:", event)
+            monitoringData.value[o_id][event.name] = event.value;
             break;
          default:
             console.error("Unhandled event type:", event.type);
@@ -171,5 +178,5 @@ export const useMonitoringStore = defineStore('monitoring', () => {
       eventListeners[String(name)] = [listenerObj];
    }
 
-   return { isConnected, initMonitoring, onEvent, monitoringData, monitoringDataTree }
+   return { isConnected, initMonitoring, onEvent, monitoringData, monitoringDataTree, openAggregationDialog }
 })

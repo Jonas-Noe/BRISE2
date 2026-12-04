@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import { useMainEventStore } from '../../../entities/main';
-import { Aggregation } from '../model/aggregation';
-import PlotlyRenderer from './PlotlyRenderer.vue';
-import type { MonitorData } from '../../../entities/monitoring/model/monitoring.types.ts';
-import CodeBlock from './CodeBlock.vue';
-import TextHistory from './TextHistory.vue';
+import { useMainEventStore } from '../../../../entities/main/index.ts';
+import { Aggregation } from '../../model/aggregation.ts';
+import type { MonitorData } from '../../../../entities/monitoring/model/monitoring.types.ts';
+import CodeBlock from '../CodeBlock.vue';
+import TextHistory from '../TextHistory.vue';
+import PlotlyRenderer from '../PlotlyRenderer.vue';
 
 const props = defineProps({
     aggregation: {
@@ -15,14 +15,16 @@ const props = defineProps({
 });
 
 const layout = {
-    margin: { l: 35, r: 0, b: 30, t: 30 },
+    margin: { l: 0, r: 0, b: 0, t: 10},
     xaxis: {
         showgrid: false,
+        automargin: true,
         type: 'date',
     },
     yaxis: {
         autorange: true,
         showgrid: false,
+        automargin: true
     },
     showlegend: true,
 	legend: {
@@ -84,7 +86,7 @@ function _getAttributesDataEntries(m:MonitorData, name:string) {
             return {
                 x: m.attributes[name].values.slice().map(i => i.timestamp),
                 y: m.attributes[name].values.slice().map(i => i.value),
-                name: m.full_key + ": " + name,
+                name: (props.aggregation.monitors.every(m => m.full_key === props.aggregation.monitors[0].full_key) ? "" : (m.full_key + ": ")) + name,
                 type: props.aggregation.visualType.replace("plot_", ""),
             }
     }
@@ -112,7 +114,7 @@ function _getRuntimesDataEntries(m:MonitorData, name:string) {
             return {
                 x: m.runtimes[name].slice().map(i => i.timestamp),
                 y: m.runtimes[name].slice().map(i => i.value),
-                name: m.full_key + ": " + name,
+                name: (props.aggregation.monitors.every(m => m.full_key === props.aggregation.monitors[0].full_key) ? "" : (m.full_key + ": ")) + name,
                 type: props.aggregation.visualType.replace("plot_", ""),
             }
     }
@@ -122,7 +124,7 @@ function _getRuntimesDataEntries(m:MonitorData, name:string) {
 
 <template>
     <v-card
-        v-if="aggregation.visualType.startsWith('plot_')"
+        v-if="aggregation.visualType.startsWith('plot_') && data.length > 0"
         border
         rounded
         class="text-start"
@@ -131,14 +133,13 @@ function _getRuntimesDataEntries(m:MonitorData, name:string) {
             <PlotlyRenderer
                 :layout="aggregation.layout === null ? layout : aggregation.layout"
                 :data="data"
-                v-if="data.length > 0"
             />            
         </v-card-text>
     </v-card>
 
     <!--Visual type: list-->
     <div
-        v-if="aggregation.visualType === 'list'"
+        v-if="aggregation.visualType === 'list' && data.length > 0"
         class="w-100 text-start">
         
         <h4 v-if="aggregation.name">{{ aggregation.name }}</h4>
@@ -152,7 +153,6 @@ function _getRuntimesDataEntries(m:MonitorData, name:string) {
                         { key: 'value', title: 'Value' }]"
             hide-no-data
             items-per-page="-1"
-            :expanded="['type']"
             hide-default-footer
             density="compact"
         >
@@ -161,7 +161,7 @@ function _getRuntimesDataEntries(m:MonitorData, name:string) {
                 <CodeBlock
                     v-if="item.value_type === 'code'"
                     class="my-2 w-100"
-                    :code="item.value.toString()">
+                    :code="item.value">
                 </CodeBlock>
                 
                 <TextHistory

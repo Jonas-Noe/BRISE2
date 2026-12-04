@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, shallowRef } from 'vue';
-import { MonitorDataTreeEntry, MonitoringDataTree, type MonitorData, type MonitoringData, type TreeViewItem } from '../../../entities/monitoring/model/monitoring.types';
-import { keyWithoutEnumeration } from '../../../entities/monitoring/monitoring.utils';
-import { AGGREGATION_VISUAL_TYPES, AggregationBuilder } from '../model/aggregation';
+import { MonitorDataTreeEntry, MonitoringDataTree, type MonitorData, type MonitoringData, type TreeViewItem } from '../../../../entities/monitoring/model/monitoring.types';
+import { keyWithoutEnumeration } from '../../../../entities/monitoring/monitoring.utils';
+import { AGGREGATION_VISUAL_TYPES, AggregationBuilder } from '../../model/aggregation';
+import { useMonitoringStore } from '../../../../entities/monitoring/model/monitoring.store';
 
 
 const open = ref(false);

@@ -84,7 +84,7 @@ class ReconfigurationMonitor(metaclass=Singleton):
             # Update active state (assume if another component is active old ones are inactive -> otherwise create lookup from full key!)
             if lookup["active"] is True:
                 for data in self.monitor_data.values():
-                    if data.full_key == full_key:
+                    if data.full_key == full_key and data.active is True:
                         events.append(data.change_data("active", False))
             
             id_ = monitor.uuid
@@ -267,7 +267,6 @@ class ReconfigurationMonitor(metaclass=Singleton):
                 # No unregistered monitor found for this event
                 if len(monitor_matches) == 0:
                     self.logger.warning("MonitorData not found! Event: %s ID: %s Instances: %s", event, obj_id, len(Monitorable.instances))
-                    return
                     raise Exception("Unable to process event. Object id not found in self.monitoring_data. Component is not registered! Event: ", event)
 
                 # Create monitor data
