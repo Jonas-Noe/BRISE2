@@ -154,7 +154,7 @@ class MainThread(threading.Thread):
 
         # Create reconfiguration module
         self.reconf = ReconfigurationModule(self.experiment)
-        self.behaviour_mock = ReconfigurationBehaviourMock(self.reconf)
+        self.behaviour_mock = ReconfigurationBehaviourMock(self.reconf, self.configuration_selection)
 
         dch_o = DefaultConfigHandlerOrchestrator()
         default_config_handler = dch_o.get_default_configuration_handler(experiment=self.experiment)

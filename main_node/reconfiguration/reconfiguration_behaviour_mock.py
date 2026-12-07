@@ -5,6 +5,8 @@ from reconfiguration.reconfiguration_module import ReconfigurationModule
 from stop_condition.stop_condition_selector import StopConditionSelector
 from stop_condition.time_based import TimeBased
 
+from configuration_selection.configuration_selection import ConfigurationSelection
+
 class ReconfigurationBehaviourMock:
     """This class handles the reconfiguration requests that are speficied/mocked in the experiment description
     
@@ -18,10 +20,10 @@ class ReconfigurationBehaviourMock:
     - performAmount (int): How often the action will be performed
     """
 
-    def __init__(self, reconf_module:ReconfigurationModule):
+    def __init__(self, reconf_module:ReconfigurationModule, cs:ConfigurationSelection):
         self.reconf_module = reconf_module
         self._experiment = reconf_module.experiment
-        self._cs = reconf_module.configuration_selection
+        self._cs = cs
 
         self._reconfigurations = None
         if "Reconfiguration" in self.reconf_module.experiment.description:
