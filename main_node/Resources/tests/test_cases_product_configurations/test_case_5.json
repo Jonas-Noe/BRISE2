@@ -220,7 +220,7 @@
         "Instance": {
             "TimeBasedSC": {
                 "Parameters": {
-                    "MaxRunTime": 30,
+                    "MaxRunTime": 300,
                     "TimeUnit": "seconds"
                 },
                 "Type": "time_based",

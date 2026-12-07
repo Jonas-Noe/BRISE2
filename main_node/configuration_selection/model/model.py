@@ -33,7 +33,8 @@ class Model(Monitorable):
                                    ("region", "code"),
                                    ("model_description", "code"),
                                    ("objectives", "code"),
-                                   ("created_surrogates_descriptions_and_objectives_and_optimizer_descriptions", "code")])
+                                   ("created_surrogates_descriptions_and_objectives_and_optimizer_descriptions", "code"),
+                                   ("validated_surrogates", "code")])
         self.set_attribute_entry("time_to_build", unit="s")
 
         # Mock Composite surrogates
@@ -102,6 +103,8 @@ class Model(Monitorable):
         self.time_to_build = None
         self.created_surrogates_descriptions_and_objectives_and_optimizer_descriptions = []
         self.model_dumps = None
+
+        self.validated_surrogates = []
 
     # Real VP name provided by kwarg vpoint!
     @Effector.effector("Surrogate", identifiers="model_name")
@@ -313,6 +316,12 @@ class Model(Monitorable):
 
         # sort by validation score
         validated_surrogates = dict(sorted(validated_surrogates.items(), key=lambda item: item[1], reverse=True))
+
+        val_sur_monitoring = []
+        for s, score in validated_surrogates.items():
+            val_sur_monitoring.append({"uuid": s.uuid, "description": s.surrogate_description, "score": score})
+
+        self.validated_surrogates = val_sur_monitoring # Update for monitoring
 
         # create surrogates depending on MO handling type
         created_surrogates = []

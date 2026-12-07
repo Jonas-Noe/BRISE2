@@ -66,6 +66,7 @@ class Experiment(Monitorable):
 
         super().__init__()
         self.whitelist_attributes(["name", "unique_id", "model_is_valid",
+                                   ("description", "code"),
                                     {"name": "bad_configurations_number", "value_type": "static"},
                                     {"name": "number_of_measured_configurations", "value_type": "static"}])
 

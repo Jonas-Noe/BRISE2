@@ -89,7 +89,8 @@ class MainThread(threading.Thread):
                 exp_desc_file_path = argv[1]
             else:
                 exp_desc_file_path = './Resources/EnergyExperiment/EnergyExperiment.json'
-                exp_desc_file_path = './Resources/tests/test_cases_product_configurations/test_case_5.json' # Check for concurrency error
+                exp_desc_file_path = './Resources/tests/test_cases_product_configurations/test_case_5.json'
+                exp_desc_file_path = './Resources/tests/test_cases_product_configurations/test_case_5.json'
                 log_msg = f"The Experiment Setup was not provided and the path to an experiment file was not specified." \
                           f" The default one will be executed: {exp_desc_file_path}"
                 self.logger.warning(log_msg)
