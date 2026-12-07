@@ -13,19 +13,19 @@ from enum import Enum
 from copy import deepcopy
 
 # Determines how long to wait for unfinished configurations before skipping them for the next round of iteration
-RECONFIGURATION_TIMEOUT = 10 # time in seconds
+RECONFIGURATION_TIMEOUT = 10  # time in seconds
 
 class State(Enum):
-    IDLE = 0 # No configuration requested or ongoing
-    CONFIG_UNFINISHED = 1 # Reconfiguration requested but not all data received (waiting for .reconfigure())
-    CONFIG_FINISHED = 2 # All reconfiguration data received
+    IDLE = 0  # No configuration requested or ongoing
+    CONFIG_UNFINISHED = 1  # Reconfiguration requested but not all data received (waiting for .reconfigure())
+    CONFIG_FINISHED = 2  # All reconfiguration data received
 
 class ReconfigurationModule():
     """Handle reconfiguration of all components"""
 
     instance = None
 
-    def __init__(self, experiment:Experiment):
+    def __init__(self, experiment: Experiment):
         """Init the module if arguments are not None. Otherwise return the current instance/singleton"""
         self.state = State.IDLE
         self.logger = logging.getLogger(__name__)
@@ -52,41 +52,41 @@ class ReconfigurationModule():
     def configure_method(func):
         """Assert that configuring is allowed. Sets the state to CONFIG_UNFINISHED"""
         def inner(self, *args, **kwargs):
-            assert self.state == State.IDLE or self.state == State.CONFIG_UNFINISHED,\
+            assert self.state == State.IDLE or self.state == State.CONFIG_UNFINISHED, \
                 "Configuring not allowed in state " + self.state.name
-            
+
             self.state = State.CONFIG_UNFINISHED
             result = func(self, *args, **kwargs)
-            
+
             return result
         return inner
 
     @configure_method
-    def change_variant(self, variability_point:str, new_feature:list[dict]|dict, parent_nodes:None|list=None):
+    def change_variant(self, variability_point: str, new_feature: list[dict] | dict, parent_nodes: None | list = None):
         """Request to change the given variability point to a new variant"""
         # Search variability point
         parent_keys_list = self._get_variability_point_keys(variability_point, parent_nodes)
         if len(parent_keys_list) == 0:
             raise ValueError("Variability point " + variability_point + " was not found in the feature selection!")
-        
+
         # Update the feature selection
         for parent_keys in parent_keys_list:
             self._update_feature_selection(parent_keys, variability_point, new_feature)
-        
-        #self.logger.debug("New feature selection: %s", self._new_experiment_description)
+
+        # self.logger.debug("New feature selection: %s", self._new_experiment_description)
 
         self._requested_changes[variability_point] = {"description": new_feature, "identifiers": parent_nodes}
 
         return self
-    
+
     @configure_method
-    def change_variables(self, variability_point:str, new_values:dict):
+    def change_variables(self, variability_point: str, new_values: dict):
         """Request to change the values of a component with a given variability point"""
         # Search variability point
         parent_keys_list = self._get_variability_point_keys(variability_point, None)
         if len(parent_keys_list) == 0:
             raise ValueError("Variability point " + variability_point + " was not found in the feature selection!")
-        
+
         # Update the feature selection
         for parent_keys in parent_keys_list:
             self._update_feature_selection_values(parent_keys, variability_point, new_values)
@@ -94,9 +94,9 @@ class ReconfigurationModule():
         self._requested_changes[variability_point + "_Values"] = {"description": new_values, "identifiers": None}
 
     @configure_method
-    def change_variants(self, change_requests:list[dict]):
+    def change_variants(self, change_requests: list[dict]):
         """Wrapper for changing multiple variants at once.
-        
+
         :params change_request: Dictionaries in list must contain the keys "vp", "new_feature" and optionally "parent_nodes"
         """
 
@@ -110,9 +110,9 @@ class ReconfigurationModule():
         return self
 
     @configure_method
-    def change_multiple_variables(self, change_requests:list[dict]):
+    def change_multiple_variables(self, change_requests: list[dict]):
         """Wrapper for changing multiple variables at once.
-        
+
         :params change_request: Dictionaries in list must contain the keys "vp", "new_values"
         """
         for request in change_requests:
@@ -136,8 +136,8 @@ class ReconfigurationModule():
 
         # Single request
         self.__handle_change_request_event(event)
-        
-    def __handle_change_request_event(self, event:dict):
+
+    def __handle_change_request_event(self, event: dict):
         """Perform a reconfiguration based on the event."""
         event_type = event["type"]
         event_data = event.get("data", {})
@@ -174,7 +174,7 @@ class ReconfigurationModule():
 
     def check_for_reconfiguration(self) -> bool:
         """Check if a new configuration was provided. Wait for unfinished configurations to be finished.
-        
+
         Return True if the configuration was performed (for unit tests)"""
         if self.unfinished_configuration():
             self.logger.info("Waiting for reconfiguration to finish...")
@@ -184,7 +184,7 @@ class ReconfigurationModule():
         while self.unfinished_configuration() and (time.time() - start_time < RECONFIGURATION_TIMEOUT):
             time.sleep(0.5)
             pass
-        
+
         # Skip message
         if self.unfinished_configuration():
             self.logger.info("Skipped unfinished configuration requests. Attempt to reconfigure next time.")
@@ -196,26 +196,26 @@ class ReconfigurationModule():
             self.reconfigure()
 
             return True
-        
+
         return False
 
     def unfinished_configuration(self):
         """Return True if the state is CONFIG_UNFINSIHED. Need to wait for more configuration input"""
         return self.state == State.CONFIG_UNFINISHED
-    
+
     def finished_configuration(self):
         """Return True if the state is CONFIG_FINISHED. Can call reconfigure()"""
         return self.state == State.CONFIG_FINISHED
 
-    def _get_variability_point_keys(self, vp:str, required_parent_nodes:None|list) -> list:
+    def _get_variability_point_keys(self, vp: str, required_parent_nodes: list | None = None) -> list[list[str]]:
         """Returns a list of lists with parent keys for the variability point. All vps must have the given parent nodes. Otherwise they will be ignored"""
         paths = [k.split(" ") for k in self._flatten_keys(self._new_experiment_description, vp)]
         if required_parent_nodes is None or len(required_parent_nodes) == 0:
             return paths
-        
+
         return [p for p in paths if set(p[-len(required_parent_nodes)-1:-1]) == set(required_parent_nodes)]
-    
-    def _flatten_keys(self, d:dict, search:str, parent_key=""):
+
+    def _flatten_keys(self, d: dict, search: str, parent_key=""):
         """Returns a list of strings with the flattend keys that end with the given search term. Single keys are separated by white spaces"""
         keys = []
 
@@ -231,30 +231,30 @@ class ReconfigurationModule():
 
         return keys
 
-    def _update_feature_selection(self, keys:list, parent_key:str, new_value):
+    def _update_feature_selection(self, keys: list, parent_key: str, new_value):
         """Update the `_new_experiment_description`"""
         level = self._new_experiment_description
         keys.remove(parent_key)
         for key in keys:
             level = level[key]
-        
+
         level[parent_key] = new_value
 
-    def _update_feature_selection_values(self, keys:list, parent_key:str, new_values:dict):
+    def _update_feature_selection_values(self, keys: list, parent_key: str, new_values: dict):
         """Update all given values in the `_new_experiment_description` for the given path of keys"""
         level = self._new_experiment_description
         keys.remove(parent_key)
         for key in keys:
             level = level[key]
-        
+
         for key, value in new_values.items():
             level[parent_key][key] = value
 
     @staticmethod
-    def get_or_create(experiment:Experiment):
+    def get_or_create(experiment: Experiment):
         if os.environ.get('TEST_MODE') == 'UNIT_TEST':
             return ReconfigurationModule(experiment)
-        
+
         return ReconfigurationModule.instance if ReconfigurationModule.instance is not None else ReconfigurationModule(experiment)
 
     class _EventServiceConnection(RabbitMQConnection):

@@ -9,7 +9,7 @@ from configuration_selection.configuration_selection import ConfigurationSelecti
 
 class ReconfigurationBehaviourMock:
     """This class handles the reconfiguration requests that are speficied/mocked in the experiment description
-    
+
     Reconfiguration behaviour can be specified under the key `Reconfiguration`.
     Direct child keys are the so called "triggers" i.e. the conditions for the reconfiguration to occur.
     Triggers can have more keys to specify the condition further.
@@ -20,7 +20,7 @@ class ReconfigurationBehaviourMock:
     - performAmount (int): How often the action will be performed
     """
 
-    def __init__(self, reconf_module:ReconfigurationModule, cs:ConfigurationSelection):
+    def __init__(self, reconf_module: ReconfigurationModule, cs: ConfigurationSelection):
         self.reconf_module = reconf_module
         self._experiment = reconf_module.experiment
         self._cs = cs
@@ -32,7 +32,7 @@ class ReconfigurationBehaviourMock:
         # Holds all action functions/triggers for the reconfigurations
         self._reconf_actions = {
             "AfterDefault": self._after_default_conf_trigger,
-            "NewConfiguration": lambda: True, # Perform every time/on every new conf
+            "NewConfiguration": lambda: True,  # Perform every time/on every new conf
             "AfterXConfigurations": self._after_x_confs_trigger,
             "TimeLeft": self._time_left_trigger,
         }
@@ -52,11 +52,11 @@ class ReconfigurationBehaviourMock:
         # No reconfigurations specified
         if self._reconfigurations is None:
             return
-        
+
         self.__configuration_count += 1
-        
+
         # Check all specified triggers/actions
-        for trigger, action in self._reconfigurations.items():            
+        for trigger, action in self._reconfigurations.items():
             # Check how often the action was performed/if it should be performed
             performAmount = action.get("performAmount")
             if performAmount is not None:
@@ -73,7 +73,7 @@ class ReconfigurationBehaviourMock:
 
     def _after_default_conf_trigger(self, action):
         """Perform the action after the default configuration was measured"""
-        return len(self._experiment.measured_configurations) < 3 #TODO: Get values that is adapted to all experiemnts
+        return len(self._experiment.measured_configurations) < 3  # TODO: Get values that is adapted to all experiemnts
 
     def _after_x_confs_trigger(self, action):
         """Perform action after `amount` of new configurations"""
@@ -81,9 +81,9 @@ class ReconfigurationBehaviourMock:
 
     def _time_left_trigger(self, action):
         """Perform the action if a TimeBased SC exists and the time is less than specified in `time`"""
-        if action in self.__performed_actions: # Force "once" behaviour
+        if action in self.__performed_actions:  # Force "once" behaviour
             return False
-        
+
         time_trashold = action["time"]
         for sc in [c for c in StopConditionSelector.stop_conditions if isinstance(c, TimeBased)]:
             seconds_elapsed = (datetime.datetime.now() - sc.time_started).total_seconds()

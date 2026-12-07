@@ -9,7 +9,7 @@ class Effector(Generic[T]):
 
     instances = []
 
-    def __init__(self, vp:str, instance, func, identifiers:list, args:dict, full_description:bool):
+    def __init__(self, vp: str, instance, func, identifiers: list, args: dict, full_description: bool):
         self.vp = vp
         self._instance = instance
         self._func = func
@@ -22,19 +22,19 @@ class Effector(Generic[T]):
             Effector.instances.append(self)
 
     def __del__(self):
-        #print("Deleted effector", self)
+        # print("Deleted effector", self)
         pass
 
     def change(self, description):
         """Calls the effector function with the given description"""
         if self.args is not None:
-            self.args["initial"] = False # Indicate that the change is a reconfiguration
+            self.args["initial"] = False  # Indicate that the change is a reconfiguration
             self._func(self._instance, description, **self.args)
             return
 
         self._func(self._instance, description)
-    
-    def effector(vp:str, identifiers:str=None, full_description:bool=False):
+
+    def effector(vp: str, identifiers: str = None, full_description: bool = False):
         """Decorator to register a function as an effector.
 
         :param identifiers: name of the variable of the class instance the decorator is used on"""
@@ -57,15 +57,15 @@ class Effector(Generic[T]):
                 return func(self, *args, **kwargs)
             return inner
         return effector
-    
+
     def __eq__(self, value):
         return self.vp == value.vp and self._func == value._func and self.identifiers == value.identifiers and self.args == value.args and self._instance == value._instance
-    
+
     @classmethod
     def get_all(cls):
         """Return all effector instances"""
         return cls.instances
-    
+
     @classmethod
     def cleanup(cls):
         """Remove all effector instances that are not referenced anymore.
@@ -74,7 +74,7 @@ class Effector(Generic[T]):
         for e in list(cls.instances):
             if len(gc.get_referrers(e._instance)) > 1:
                 continue
-            
+
             cls.instances.remove(e)
 
     @classmethod
