@@ -309,9 +309,9 @@ def _recommendation(threshold_type: str) -> DynamicModelRecommendation:
 
 def _n_restarts_of_recommended_model(mapping) -> int:
     assert mapping is not None
-    (model,) = mapping.values()
-    (surrogate,) = model.mapping_surrogate_objective.keys()
-    return surrogate.surrogate_instance.n_restarts_optimizer
+    (recommended,) = mapping.values()
+    (surrogate_description,) = recommended["Surrogate"]["Instance"].values()
+    return surrogate_description["Parameters"]["n_restarts_optimizer"]
 
 
 class TestSoftThreshold:
