@@ -72,7 +72,7 @@ class BRISEBenchmarkRunner:
                 "Benchmark is going to run %s unique Experiments (please, take into account the repetitions as well)."
                 % len(self.experiments_to_be_performed))
             self.is_calculating_number_of_experiments = False
-            benchmarking_function(self, *args, **kwargs)
+            return benchmarking_function(self, *args, **kwargs)
         return wrapper
 
     def execute_experiment(self,
