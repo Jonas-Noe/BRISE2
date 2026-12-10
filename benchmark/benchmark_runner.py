@@ -98,7 +98,7 @@ class BRISEBenchmarkRunner:
             self.experiments_to_be_performed.extend([experiment_id] * need_to_execute)
         else:
             self.counter += number_of_available_repetitions
-            self.logger.error("Avail rep: %s reps: %s", number_of_available_repetitions, number_of_repetitions)
+            self.logger.info("Available repetitions: %s of %s", number_of_available_repetitions, number_of_repetitions)
             while number_of_available_repetitions < number_of_repetitions:
                 self.logger.info(f"Executing Experiment #{self.counter} out of "
                                  f"{len(self.experiments_to_be_performed) * number_of_repetitions}. "
@@ -106,7 +106,7 @@ class BRISEBenchmarkRunner:
                 if self.main_api_client.perform_experiment(experiment_description,
                                                            search_space,
                                                            wait_for_results=self._experiment_timeout):
-                    self.logger.error("Experiment performed!")
+                    self.logger.info("Experiment performed!")
                     number_of_available_repetitions += 1
                     self.counter += 1
             return number_of_repetitions
