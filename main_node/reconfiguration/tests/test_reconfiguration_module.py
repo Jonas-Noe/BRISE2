@@ -48,7 +48,6 @@ class TestReconfigurationModule:
         TestReconfigurationModule.cs = ConfigurationSelection(experiment) # Save to avoid that effectors are cleared!
         return ReconfigurationModule(experiment)
 
-    #@pytest.mark.skip(reason="Takes to much time now. Unskip later")
     def test_unfinished_configuration(self, reconf_module:ReconfigurationModule):
         """Test that unfinished configurations are skipped by the check_for_reconfiguration() method.
         Also checks that the timeout is performed correctly."""
@@ -557,7 +556,6 @@ class TestReconfigurationModule:
         }
         reconf_module.change_variant("Model_1", desc)
         reconf_module.done().reconfigure()
-        #print([e.vp + " " + str(e.identifiers) for e in Effector.get_all()])
 
         # Assert that the change worked
         assert len(cs.predictor.mapping_region_model) == 3
@@ -620,7 +618,6 @@ class TestReconfigurationModule:
 
         # Assert that config was loaded correctly
         assert len(cs.predictor.mapping_region_model) == 3
-        #print([e.vp + " " + str(e.identifiers) for e in Effector.get_all()])
         model_ones = [model for model in cs.predictor.mapping_region_model.values() if model.model_name == "Model_1"]
         assert len(model_ones) == 2
 
