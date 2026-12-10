@@ -1,3 +1,5 @@
+from typing import Dict, List, Optional, Union
+
 from reconfiguration.effector import Effector
 
 class ReconfigurationExecutor():
@@ -25,7 +27,7 @@ class ReconfigurationExecutor():
 
             self.effectors[vp] = [effector]
 
-    def change(self, variability_point: str, new_description: tuple, full_description: tuple, identifiers: None | list):
+    def change(self, variability_point: str, new_description: Union[List[Dict], Dict], full_description: Dict, identifiers: Optional[List]):
         """Change the component for the given variability point according to the ``new_description``"""
         if variability_point not in self.effectors:
             raise KeyError("No effector for the variability point " + variability_point + " found!")

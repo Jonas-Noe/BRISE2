@@ -1,4 +1,4 @@
-from typing import Dict, List, Union, Tuple
+from typing import Dict, List, Optional, Union, Tuple
 import numpy as np
 import pickle
 
@@ -34,7 +34,7 @@ class DynamicModelRecommendation(ModelRecommendation):
 
         self.was_model_recommended = False
 
-    def recommend_best_model(self, similar_experiments: List) -> Dict|None:
+    def recommend_best_model(self, similar_experiments: List) -> Optional[Dict]:
         """
         Recommends the best of the available source models' combinations by time and quality criteria
         :return: a mapping of region to model to be used by predictor

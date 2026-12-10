@@ -11,6 +11,7 @@ from tools.rabbitmq_common_tools import RabbitMQConnection, publish
 
 from enum import Enum
 from copy import deepcopy
+from typing import Dict, List, Optional, Union
 
 # Determines how long to wait for unfinished configurations before skipping them for the next round of iteration
 RECONFIGURATION_TIMEOUT = 10  # time in seconds
@@ -62,7 +63,7 @@ class ReconfigurationModule():
         return inner
 
     @configure_method
-    def change_variant(self, variability_point: str, new_feature: list[dict] | dict, parent_nodes: None | list = None):
+    def change_variant(self, variability_point: str, new_feature: Union[List[Dict], Dict], parent_nodes: Optional[List] = None):
         """Request to change the given variability point to a new variant"""
         # Search variability point
         parent_keys_list = self._get_variability_point_keys(variability_point, parent_nodes)
@@ -94,7 +95,7 @@ class ReconfigurationModule():
         self._requested_changes[variability_point + "_Values"] = {"description": new_values, "identifiers": None}
 
     @configure_method
-    def change_variants(self, change_requests: list[dict]):
+    def change_variants(self, change_requests: List[Dict]):
         """Wrapper for changing multiple variants at once.
 
         :params change_request: Dictionaries in list must contain the keys "vp", "new_feature" and optionally "parent_nodes"
@@ -110,7 +111,7 @@ class ReconfigurationModule():
         return self
 
     @configure_method
-    def change_multiple_variables(self, change_requests: list[dict]):
+    def change_multiple_variables(self, change_requests: List[Dict]):
         """Wrapper for changing multiple variables at once.
 
         :params change_request: Dictionaries in list must contain the keys "vp", "new_values"
@@ -207,7 +208,7 @@ class ReconfigurationModule():
         """Return True if the state is CONFIG_FINISHED. Can call reconfigure()"""
         return self.state == State.CONFIG_FINISHED
 
-    def _get_variability_point_keys(self, vp: str, required_parent_nodes: list | None = None) -> list[list[str]]:
+    def _get_variability_point_keys(self, vp: str, required_parent_nodes: Optional[List] = None) -> List[List[str]]:
         """Returns a list of lists with parent keys for the variability point. All vps must have the given parent nodes. Otherwise they will be ignored"""
         paths = [k.split(" ") for k in self._flatten_keys(self._new_experiment_description, vp)]
         if required_parent_nodes is None or len(required_parent_nodes) == 0:

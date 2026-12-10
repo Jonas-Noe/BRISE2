@@ -1,5 +1,5 @@
 import pickle
-from typing import Dict, List, Union, Tuple
+from typing import Dict, List, Optional
 
 from transfer_learning.model_recommendation.model_recommendation_abs import ModelRecommendation
 from configuration_selection.model.model import Model
@@ -12,7 +12,7 @@ class FewShotRecommendation(ModelRecommendation):
         self.was_model_transferred = False
         self.is_few_shot = True
 
-    def recommend_best_model(self, similar_experiments: List) -> Dict|None:
+    def recommend_best_model(self, similar_experiments: List) -> Optional[Dict]:
         if self.was_model_transferred:
             return None
         transferred_models = []

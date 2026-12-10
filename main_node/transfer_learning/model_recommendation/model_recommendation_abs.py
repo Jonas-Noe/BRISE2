@@ -1,7 +1,7 @@
 import os
 import logging
 from abc import ABC, abstractmethod
-from typing import Dict, List, Union, Tuple
+from typing import Dict, List, Optional
 
 from core_entities.search_space import Hyperparameter
 from configuration_selection.model.model import Model
@@ -23,7 +23,7 @@ class ModelRecommendation(ABC):
                                 os.getenv("BRISE_DATABASE_PASS"))
 
     @abstractmethod
-    def recommend_best_model(self, similar_experiments: List) -> Dict|None:
+    def recommend_best_model(self, similar_experiments: List) -> Optional[Dict]:
         """
        Get the most relevant model from the most similar experiment (if it is possible)
        to use it within the target experiment.

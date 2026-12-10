@@ -40,7 +40,7 @@ class Model:
 
         surrogate_descriptions = self._get_descriptions(model_description, "Surrogate")
         self.mapping_surrogate_objective: Mapping[Surrogate, Objectives] = {}
-        self._surrogate_map: Mapping[str, list[Surrogate]] = {}
+        self._surrogate_map: Dict[str, List[Surrogate]] = {}
 
         if self.mo_handling_surrogate_type == "Compositional":
             # Create a surrogate for each objective function
@@ -63,7 +63,7 @@ class Model:
         optimizer_descriptions = self._get_descriptions(model_description, "Optimizer")
         
         self.mapping_optimizer_objective: Mapping[Optimizer, Objectives] = {}
-        self._optimizer_map: Mapping[str, list[Optimizer]] = {}
+        self._optimizer_map: Dict[str, List[Optimizer]] = {}
         
         if self.mo_handling_surrogate_type == "Compositional":
             i = 0
