@@ -39,12 +39,12 @@ class StopConditionSelector:
             test_experiment = experiment
             experiment_description = test_experiment.description
 
-        activated_scs = self._create_stop_conditons(experiment_description["StopCondition"])
+        activated_scs = self._init_stop_conditions(experiment_description["StopCondition"])
 
         return activated_scs
 
     @Effector.effector("StopCondition")
-    def _create_stop_conditons(self, description):
+    def _init_stop_conditions(self, description):
         # Stop old threads
         if StopConditionSelector.stop_condition_validator is not None:
             StopConditionSelector.stop_condition_validator.stop_thread(None, None, None, None)

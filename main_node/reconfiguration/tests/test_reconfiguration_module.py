@@ -685,14 +685,14 @@ class TestReconfigurationModule:
         assert reconf_module._new_experiment_description == expected_desc
 
     def test_change_values(self, reconf_module:ReconfigurationModule):
-        """Test that the `change_variables` method works correctly"""
+        """Test that the `change_attributes` method works correctly"""
         cs = TestReconfigurationModule.cs
 
         assert cs.predictor.window_size == 1.0
 
         # Change
         new_size = 0.5
-        reconf_module.change_variables("Predictor", {"WindowSize": new_size})
+        reconf_module.change_attributes("Predictor", {"WindowSize": new_size})
         reconf_module.done().reconfigure()
 
         # Assert that the change was correct
@@ -701,7 +701,7 @@ class TestReconfigurationModule:
 
         # Change via "multiple" wrapper
         new_size = 0.8
-        reconf_module.change_multiple_variables([{"vp": "Predictor", "new_values": {"WindowSize": new_size}}])
+        reconf_module.change_multiple_attributes([{"vp": "Predictor", "new_attributes": {"WindowSize": new_size}}])
         reconf_module.done().reconfigure()
 
         # Assert that the change was correct
@@ -796,19 +796,19 @@ class TestReconfigurationModule:
         assert reconf_module._requested_changes["CandidateSelector"]["description"] == feature_data
         assert reconf_module._requested_changes["CandidateSelector"]["identifiers"] is None
 
-        # 2) Test redirection to change_variables
+        # 2) Test redirection to change_attributes
         values = {"WindowSize": 0.9}
         event = {
-            "type": "variables",
+            "type": "attributes",
             "data": {
                 "vp": "Predictor",
-                "new_values": values
+                "new_attributes": values
             }
         }
         reconf_module.request_change(None, None, None, json.dumps(event).encode())
 
-        assert "Predictor_Values" in reconf_module._requested_changes
-        assert reconf_module._requested_changes["Predictor_Values"]["description"] == values
+        assert "Predictor_Attributes" in reconf_module._requested_changes
+        assert reconf_module._requested_changes["Predictor_Attributes"]["description"] == values
 
         # 3) Test invalid event type
         event_invalid = {
@@ -819,7 +819,7 @@ class TestReconfigurationModule:
         with pytest.raises(ValueError):
             reconf_module.request_change(None, None, None, json.dumps(event_invalid).encode())
 
-        # 4) Test change multiple variants/variables
+        # 4) Test change multiple variants/attributes
         reconf_module._requested_changes.clear()
         assert len(reconf_module._requested_changes) == 0
         
@@ -831,22 +831,22 @@ class TestReconfigurationModule:
             }
         }
 
-        event_variables = {
-            "type": "variables",
+        event_attributes = {
+            "type": "attributes",
             "data": {
                 "vp": "Predictor",
-                "new_values": values
+                "new_attributes": values
             }
         }
 
-        reconf_module.request_change(None, None, None, json.dumps([event_candidate, event_variables]).encode())
+        reconf_module.request_change(None, None, None, json.dumps([event_candidate, event_attributes]).encode())
 
         assert "CandidateSelector" in reconf_module._requested_changes
         assert reconf_module._requested_changes["CandidateSelector"]["description"] == feature_data
         assert reconf_module._requested_changes["CandidateSelector"]["identifiers"] is None
 
-        assert "Predictor_Values" in reconf_module._requested_changes
-        assert reconf_module._requested_changes["Predictor_Values"]["description"] == values
+        assert "Predictor_Attributes" in reconf_module._requested_changes
+        assert reconf_module._requested_changes["Predictor_Attributes"]["description"] == values
 
     def test_change_variants(self, reconf_module:ReconfigurationModule):
         """Test that the change_variants method process data correctly"""

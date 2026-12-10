@@ -13,7 +13,7 @@ class ReconfigurationBehaviourMock:
     Reconfiguration behaviour can be specified under the key `Reconfiguration`.
     Direct child keys are the so called "triggers" i.e. the conditions for the reconfiguration to occur.
     Triggers can have more keys to specify the condition further.
-    There must also be a `vp` (variability point) or `variables` and `description` of the changed variability point needs to be specified.
+    There must also be a `vp` (variability point) or `attributes` and `description` of the changed variability point needs to be specified.
     Duplicate trigger types and be marked with a suffic `_NUM` to differntiate between them.
 
     Possible parameters for every action:
@@ -99,9 +99,9 @@ class ReconfigurationBehaviourMock:
 
         if "vp" in action:
             self.reconf_module.change_variant(action["vp"], desc, identifiers)
-        elif "variables" in action:
-            self.reconf_module.change_variables(action["variables", desc, identifiers])
+        elif "attributes" in action:
+            self.reconf_module.change_attributes(action["attributes", desc, identifiers])
         else:
-            self.logger.error("Action can not be performed neither \"vp\" nor \"variables\" key was specified! Action: %s", action)
+            self.logger.error("Action can not be performed neither \"vp\" nor \"attributes\" key was specified! Action: %s", action)
 
         self.__performed_actions.append(action)

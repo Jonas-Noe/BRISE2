@@ -45,7 +45,7 @@ class RepeaterOrchestration:
         self.performed_measurements = 0
 
         self.default_config_evaluated = False
-        self._init_experiment_description(self.experiment_description)
+        self._init_repetition_manager(self.experiment_description)
 
         self.objectives = Objectives.from_description(self.experiment_description["Context"]["TaskConfiguration"]["Objectives"])
 
@@ -57,7 +57,7 @@ class RepeaterOrchestration:
             self.connection_thread.start()
 
     @Effector.effector("RepetitionManager", full_description=True)
-    def _init_experiment_description(self, experiment_description):
+    def _init_repetition_manager(self, experiment_description):
         # Set the (new) experiment description, this will be used in other parts of the component
         self.experiment_description = experiment_description # On first init it will not change the logic above
 

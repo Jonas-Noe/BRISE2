@@ -38,7 +38,7 @@ class Predictor:
         self.search_space = search_space
         self.sampling_strategy_orchestrator = SamplingStrategyOrchestrator()
 
-        self._init_values(self.predictor_config)
+        self._init_attributes(self.predictor_config)
 
         self.logger = logging.getLogger(__name__)
 
@@ -60,8 +60,8 @@ class Predictor:
 
         self.logger = logging.getLogger(__name__)
 
-    @Effector.effector("Predictor_Values")
-    def _init_values(self, description):
+    @Effector.effector("Predictor_Attributes")
+    def _init_attributes(self, description):
         self.window_size = description["WindowSize"]
 
     @Effector.effector("SamplingStrategy")

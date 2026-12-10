@@ -81,7 +81,7 @@ class ReconfigurationModule():
         return self
 
     @configure_method
-    def change_variables(self, variability_point: str, new_values: dict):
+    def change_attributes(self, variability_point: str, new_attributes: dict):
         """Request to change the values of a component with a given variability point"""
         # Search variability point
         parent_keys_list = self._get_variability_point_keys(variability_point, None)
@@ -90,9 +90,9 @@ class ReconfigurationModule():
 
         # Update the feature selection
         for parent_keys in parent_keys_list:
-            self._update_feature_selection_values(parent_keys, variability_point, new_values)
+            self._update_feature_selection_attributes(parent_keys, variability_point, new_attributes)
 
-        self._requested_changes[variability_point + "_Values"] = {"description": new_values, "identifiers": None}
+        self._requested_changes[variability_point + "_Attributes"] = {"description": new_attributes, "identifiers": None}
 
     @configure_method
     def change_variants(self, change_requests: List[Dict]):
@@ -111,17 +111,17 @@ class ReconfigurationModule():
         return self
 
     @configure_method
-    def change_multiple_variables(self, change_requests: List[Dict]):
-        """Wrapper for changing multiple variables at once.
+    def change_multiple_attributes(self, change_requests: List[Dict]):
+        """Wrapper for changing multiple attributes at once.
 
-        :params change_request: Dictionaries in list must contain the keys "vp", "new_values"
+        :params change_request: Dictionaries in list must contain the keys "vp", "new_attributes"
         """
         for request in change_requests:
-            if "vp" not in request or "new_values" not in request:
-                self.logger.warning("Skipped variable change request due to missing key: %s", request)
+            if "vp" not in request or "new_attributes" not in request:
+                self.logger.warning("Skipped attribute change request due to missing key: %s", request)
                 continue
 
-            self.change_variables(request["vp"], request["new_values"])
+            self.change_attributes(request["vp"], request["new_attributes"])
 
         return self
 
@@ -149,8 +149,8 @@ class ReconfigurationModule():
         # Handle event based on type (call correct function)
         if event_type == "variant":
             self.change_variant(event_data["vp"], event_data["new_feature"], event_data.get("parent_nodes", None))
-        elif event_type == "variables":
-            self.change_variables(event_data["vp"], event_data["new_values"])
+        elif event_type == "attributes":
+            self.change_attributes(event_data["vp"], event_data["new_attributes"])
         elif event_type == "done":
             self.done()
         else:
@@ -241,14 +241,14 @@ class ReconfigurationModule():
 
         level[parent_key] = new_value
 
-    def _update_feature_selection_values(self, keys: list, parent_key: str, new_values: dict):
+    def _update_feature_selection_attributes(self, keys: list, parent_key: str, new_attributes: dict):
         """Update all given values in the `_new_experiment_description` for the given path of keys"""
         level = self._new_experiment_description
         keys.remove(parent_key)
         for key in keys:
             level = level[key]
 
-        for key, value in new_values.items():
+        for key, value in new_attributes.items():
             level[parent_key][key] = value
 
     @staticmethod

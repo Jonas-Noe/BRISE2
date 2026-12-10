@@ -83,7 +83,7 @@ class Model:
         # candidate selector
         self.candidate_selector_orchestrator = CandidateSelectorOrchestrator()
         candidate_selector_description = model_description["CandidateSelector"]
-        self._init_candiate_selector(candidate_selector_description)
+        self._init_candidate_selector(candidate_selector_description)
 
         # transfer learning
         self.time_to_build = None
@@ -109,18 +109,18 @@ class Model:
             for i, objective in enumerate(self.objectives):
                 obj = Objectives((objective,))
                 s = self.surrogate_orchestrator.get_surrogate(description, region, obj)
-                self.__create_surrogate(description, region, vpoint, obj)
+                self.__add_surrogate(description, region, vpoint, obj)
 
                 # Create another one (just once) if the surrogate is multiobjective
                 if s.multi_objective is True and i == 0:
-                    self.__create_surrogate(description, region, vpoint, self.objectives)
+                    self.__add_surrogate(description, region, vpoint, self.objectives)
                 
             return
         
         # Save created surrogate
-        self.__create_surrogate(description, region, vpoint, objectives)
+        self.__add_surrogate(description, region, vpoint, objectives)
 
-    def __create_surrogate(self, description:dict, region:Tuple, vpoint:str, objectives):
+    def __add_surrogate(self, description:dict, region:Tuple, vpoint:str, objectives):
         """Add surrogate to `mapping_surrogate_objective` and `_surrogate_map`"""
         surrogate = self.surrogate_orchestrator.get_surrogate(description, region, objectives)
         self._surrogate_map[vpoint] = self._surrogate_map.get(vpoint, []) + [surrogate]
@@ -157,7 +157,7 @@ class Model:
                 self.internal_validator = self.validator_orchestrator.get_validator(description[k], self.region, self.objectives)
 
     @Effector.effector("CandidateSelector", identifiers="model_name")
-    def _init_candiate_selector(self, description):
+    def _init_candidate_selector(self, description):
         self.candidate_selector = self.candidate_selector_orchestrator.get_candidate_selector(description)
 
     def _get_descriptions(self, model_description:dict, type_name:str):
