@@ -133,6 +133,7 @@ function _getRuntimesDataEntries(m:MonitorData, name:string) {
             <PlotlyRenderer
                 :layout="aggregation.layout === null ? layout : aggregation.layout"
                 :data="data"
+                :height="aggregation.height"
             />            
         </v-card-text>
     </v-card>

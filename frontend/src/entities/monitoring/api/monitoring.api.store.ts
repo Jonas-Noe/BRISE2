@@ -8,7 +8,7 @@ const rxStompRPC = new RxStompRPC(stompClient);
 export async function requestMonitoringData(): Promise<object> {
     const myServiceEndPoint = '/queue/monitor_rpc_queue';
     const request = stringifyWithInfinity({ "event_type": "request_data" })
-    const headers = { "body_type": "json", "x-message-ttl": "1000" }
+    const headers = { "body_type": "json", "x-message-ttl": "3000" }
 
     console.log('Request monitoring data...');
 

@@ -10,6 +10,7 @@ export class AggregationBuilder {
     aggregationData:string[]
     name:string|null
     visualType:string
+    height:number
     layout:Object|null
     dataFn:((a:Aggregation) => Object[])|null
     createConditions:((data:MonitoringData, monitor:MonitorData|null) => boolean)|null
@@ -19,11 +20,13 @@ export class AggregationBuilder {
     constructor(parentPattern:string, aggregationData:string[],
         name:string|null=null, visualType:string="plot_scatter",
         layout:Object|null=null, dataFn:((a:Aggregation) => Object[])|null=null,
-        createConditions:((data:MonitoringData, monitor:MonitorData|null) => boolean)|null=null) {
+        createConditions:((data:MonitoringData, monitor:MonitorData|null) => boolean)|null=null,
+        height:number = 200) {
         this.parentPattern = parentPattern;
         this.aggregationData = aggregationData;
         this.name = name;
         this.visualType = visualType;
+        this.height = height;
         
         this.layout = layout;
         this.dataFn = dataFn;
@@ -62,9 +65,20 @@ export class AggregationBuilder {
         }        
 
         // Create new aggregation instance
-        const agg = new Aggregation(fullKey, this.aggregationData, this.name, this.visualType, this.layout, this.dataFn, monitors);
+        const agg = new Aggregation(fullKey, this.aggregationData, this.name, this.visualType, this.layout, this.dataFn, monitors, this.height);
         this.aggregations.push(agg);
         return agg;
+    }
+
+    // Builder methods
+    setDataFunction(dataFn:(a:Aggregation) => Object[]) {
+        this.dataFn = dataFn;
+        return this;
+    }
+
+    setHeight(height:number) {
+        this.height = height;
+        return this;
     }
 }
 
@@ -75,6 +89,7 @@ export class Aggregation {
     includePatterns: String[]
     name:string|null
     visualType:string
+    height:number
     layout:Object|null
     dataFn:((a:Aggregation) => Object[])|null
 
@@ -90,10 +105,11 @@ export class Aggregation {
     constructor(parentFullKey:string|null, aggregationData:string[],
         name:string|null, visualType:string,
         layout:Object|null, dataFn:((a:Aggregation) => Object[])|null,
-        monitors:MonitorData[]) {
+        monitors:MonitorData[], height:number) {
         this.parentFullKey = parentFullKey;
         this.name = name;
         this.visualType = visualType;
+        this.height = height;
         this.attributes = aggregationData.filter(i => i.includes(":ATTR:")).map(i => i.split(":ATTR:").pop());
         this.runtimes = aggregationData.filter(i => i.includes(":RUN:")).map(i => i.split(":RUN:").pop());
 

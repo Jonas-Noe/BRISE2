@@ -8,6 +8,7 @@ import type { AttributeData } from '../model/attribute-data.types.ts';
 import RawDataDialog from './RawDataDialog.vue';
 import AggregationSection from './aggregation/AggregationSection.vue';
 import { useMonitoringStore } from '../../../entities/monitoring/model/monitoring.store.ts';
+import { NO_RECONF_KEYS } from '../model/reconfiguration.ts';
 
 const props = defineProps({
     treeEntries: {
@@ -139,6 +140,14 @@ function getActiveEntry() {
             text="Create aggregation"
             variant="tonal"
             class="mb-2"
+        ></v-btn>
+
+        <v-btn
+            @click="monitoringStore.openReconfigurationDialog(monitorData)"
+            text="Reconfiguration"
+            variant="tonal"
+            class="mb-2"
+            v-if="monitorData.active && !NO_RECONF_KEYS.includes(monitorData.key)"
         ></v-btn>
 
         <RawDataDialog :data="monitorData" title="MonitorData"/>

@@ -29,6 +29,7 @@ export const useMonitoringStore = defineStore('monitoring', () => {
    });
 
    const openAggregationDialog = ref<(m:MonitorData|null) => void>((m) => {});
+   const openReconfigurationDialog = ref<(m:MonitorData|null) => void>((m) => {});
 
    const isConnected = ref(false)
    async function connStateChanged(state:RxStompState) {
@@ -178,5 +179,5 @@ export const useMonitoringStore = defineStore('monitoring', () => {
       eventListeners[String(name)] = [listenerObj];
    }
 
-   return { isConnected, initMonitoring, onEvent, monitoringData, monitoringDataTree, openAggregationDialog }
+   return { isConnected, initMonitoring, onEvent, monitoringData, monitoringDataTree, openAggregationDialog, openReconfigurationDialog }
 })

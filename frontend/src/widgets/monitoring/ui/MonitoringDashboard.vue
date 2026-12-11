@@ -14,6 +14,7 @@ import AggregationDialog from './aggregation/AggregationDialog.vue';
 import { parseAttributeJson, parseJsonWithInfinity } from '../../../shared/lib/parseJsonWithInfinity.ts';
 import { timestamp } from 'rxjs';
 import { AGGREGATION_PRESETS } from '../model/aggregation-presets.ts';
+import ReconfigurationDialog from './reconfiguration/ReconfigurationDialog.vue';
 
 const topLevelOrder = [
     "General",
@@ -26,6 +27,7 @@ const topLevelOrder = [
 
 const openPanels = ref(['General', 'Predictor', 'Experiment']);
 const aggregationDialog = useTemplateRef<ComponentExposed<typeof AggregationDialog>>("aggregationDialog");
+const reconfigurationDialog = useTemplateRef<ComponentExposed<typeof ReconfigurationDialog>>("reconfigurationDialog");
 
 // Templates are used to create aggreations for certain/multiple monitor components
 const aggregationBuilders = ref<AggregationBuilder[]>(AGGREGATION_PRESETS);
@@ -98,7 +100,7 @@ const componentGroups = computed(() => {
         for (const template of aggregationBuilders.value) {
             for (const node of entry.nodeIterator()) {
                 node.aggregations = node.aggregations ? node.aggregations : [];
-
+                
                 if (!template.createConditionsMatch(monitoringData.value, node.getMonitor())) {
                     continue;
                 }
@@ -144,8 +146,13 @@ function openAggregationDialog(comp: MonitorData|null) {
     });
 }
 
+function openReconfigurationDialog(comp:MonitorData|null) {
+    reconfigurationDialog.value?.show(comp, monitoringData.value);
+}
+
 // Set dialog callback
 monitoringStore.openAggregationDialog = openAggregationDialog
+monitoringStore.openReconfigurationDialog = openReconfigurationDialog
 
 </script>
 
@@ -157,10 +164,21 @@ monitoringStore.openAggregationDialog = openAggregationDialog
             ref="aggregationDialog"
         />
 
+        <ReconfigurationDialog
+            ref="reconfigurationDialog"
+        />
+
         <div class="d-flex mb-4 ga-2">
             <v-btn
                 @click="openAggregationDialog(null)"
                 text="Create aggregation"
+                variant="tonal"
+                class="mb-2"
+            ></v-btn>
+
+            <v-btn
+                @click="openReconfigurationDialog(null)"
+                text="Reconfiguration"
                 variant="tonal"
                 class="mb-2"
             ></v-btn>
