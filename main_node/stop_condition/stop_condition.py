@@ -40,14 +40,8 @@ class StopCondition(ABC):
         self.processing_thread = threading.Thread(target=self.self_evaluation, args=())
         self.processing_thread.start()
 
-    def stop_threads(self, ch, method, properties, body):
-        """
-        This function stops Stop Condition microservice.
-        :param ch: pika.Channel
-        :param method:  pika.spec.Basic.GetOk
-        :param properties: pika.spec.BasicProperties
-        :param body: empty
-        """
+    def stop_threads(self):
+        """Stops the connection thread and ends the evaluation loop."""
         if os.environ.get('TEST_MODE') != 'UNIT_TEST':
             self.connection_thread.stop()
             
@@ -144,4 +138,14 @@ class StopCondition(ABC):
                                     queue=self.termination_queue_name,
                                     routing_key=self.stop_condition.experiment_id)
             self.channel.basic_consume(queue=self.termination_queue_name, auto_ack=True,
-                                       on_message_callback=self.stop_condition.stop_threads)
+                                       on_message_callback=self._on_termination)
+
+        def _on_termination(self, ch, method, properties, body):
+            """
+            Callback of the termination queue: stops the Stop Condition.
+            :param ch: pika.Channel
+            :param method:  pika.spec.Basic.GetOk
+            :param properties: pika.spec.BasicProperties
+            :param body: empty
+            """
+            self.stop_condition.stop_threads()

@@ -98,14 +98,8 @@ class StopConditionValidator:
                         routing_key=self.experiment_id,
                         body=msg)
 
-    def stop_thread(self, ch, method, properties, body):
-        """
-        This function stops Stop Condition microservice.
-        :param ch: pika.Channel
-        :param method:  pika.spec.Basic.GetOk
-        :param properties: pika.spec.BasicProperties
-        :param body: empty
-        """
+    def stop_threads(self):
+        """Stops the connection thread and ends the evaluation loop."""
         if os.environ.get('TEST_MODE') != 'UNIT_TEST':
             self.connection_thread.stop()
         
@@ -139,4 +133,14 @@ class EventServiceConnection(RabbitMQConnection):
                                    auto_ack=True,
                                    on_message_callback=self.stop_condition_validator.validate_conditions)
         self.channel.basic_consume(queue=self.termination_queue_name, auto_ack=True,
-                                   on_message_callback=self.stop_condition_validator.stop_thread)
+                                   on_message_callback=self._on_termination)
+
+    def _on_termination(self, ch, method, properties, body):
+        """
+        Callback of the termination queue: stops the Stop Condition Validator.
+        :param ch: pika.Channel
+        :param method:  pika.spec.Basic.GetOk
+        :param properties: pika.spec.BasicProperties
+        :param body: empty
+        """
+        self.stop_condition_validator.stop_threads()

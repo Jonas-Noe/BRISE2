@@ -47,10 +47,10 @@ class StopConditionSelector:
     def _init_stop_conditions(self, description):
         # Stop old threads
         if StopConditionSelector.stop_condition_validator is not None:
-            StopConditionSelector.stop_condition_validator.stop_thread(None, None, None, None)
+            StopConditionSelector.stop_condition_validator.stop_threads()
 
         for sc in StopConditionSelector.stop_conditions:
-            sc.stop_threads(None, None, None, None)
+            sc.stop_threads()
         
         # Create stop condition validator
         stop_condition_validator_class = reflective_class_import(class_name="StopConditionValidator", folder_path="stop_condition")
