@@ -68,6 +68,8 @@ class ReconfigurationModule():
         # Search variability point
         parent_keys_list = self._get_variability_point_keys(variability_point, parent_nodes)
         if len(parent_keys_list) == 0:
+            if parent_nodes:
+                raise ValueError(f"Variability point {variability_point} with the parent nodes {parent_nodes} was not found in the feature selection")
             raise ValueError("Variability point " + variability_point + " was not found in the feature selection!")
 
         # Update the feature selection
@@ -140,21 +142,32 @@ class ReconfigurationModule():
 
     def __handle_change_request_event(self, event: dict):
         """Perform a reconfiguration based on the event."""
+        if "type" not in event:
+            raise ValueError(f"An event needs the key 'type': {event!r}")
         event_type = event["type"]
         event_data = event.get("data", {})
 
         if not isinstance(event_data, dict):
-            raise ValueError("Expected event data to be a dictionary!")
+            raise ValueError(f"The 'data' of a '{event_type}' event must be a dictionary, got {event_data!r}")
 
         # Handle event based on type (call correct function)
         if event_type == "variant":
+            self._require_keys(event_type, event_data, "vp", "new_feature")
             self.change_variant(event_data["vp"], event_data["new_feature"], event_data.get("parent_nodes", None))
         elif event_type == "attributes":
+            self._require_keys(event_type, event_data, "vp", "new_attributes")
             self.change_attributes(event_data["vp"], event_data["new_attributes"])
         elif event_type == "done":
             self.done()
         else:
-            raise ValueError("Unknown event type " + str(event_type))
+            raise ValueError(f"Unknown event type '{event_type}'; the valid types are 'variant', 'attributes' and 'done'")
+
+    @staticmethod
+    def _require_keys(event_type: str, event_data: dict, *keys: str):
+        """Raise a ValueError naming the first of the keys that the data of the event lacks"""
+        for key in keys:
+            if key not in event_data:
+                raise ValueError(f"A '{event_type}' event needs the key '{key}' in its data: {event_data!r}")
 
     def done(self):
         """Signal that all reconfiguration requests are done. Set state to CONFIG_FINISHED"""
