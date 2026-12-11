@@ -223,46 +223,45 @@ class ReconfigurationModule():
 
     def _get_variability_point_keys(self, vp: str, required_parent_nodes: Optional[List] = None) -> List[List[str]]:
         """Returns a list of lists with parent keys for the variability point. All vps must have the given parent nodes. Otherwise they will be ignored"""
-        paths = [k.split(" ") for k in self._flatten_keys(self._new_experiment_description, vp)]
+        paths = self._find_paths(self._new_experiment_description, vp)
         if required_parent_nodes is None or len(required_parent_nodes) == 0:
             return paths
 
         return [p for p in paths if set(p[-len(required_parent_nodes)-1:-1]) == set(required_parent_nodes)]
 
-    def _flatten_keys(self, d: dict, search: str, parent_key=""):
-        """Returns a list of strings with the flattend keys that end with the given search term. Single keys are separated by white spaces"""
-        keys = []
+    def _find_paths(self, description: dict, search: str, parent_path: Optional[List[str]] = None) -> List[List[str]]:
+        """Returns the paths (lists of keys, from the top of the description) of the keys named `search`. A match is not searched further down"""
+        parent_path = parent_path or []
+        paths = []
 
-        for key, value in d.items():
-            new_key = parent_key + " " + key if parent_key else key
+        for key, value in description.items():
+            path = parent_path + [key]
             if key == search:
-                keys.append(new_key)
-                return keys
+                paths.append(path)
+            elif isinstance(value, dict):
+                paths.extend(self._find_paths(value, search, path))
 
-            if isinstance(value, dict):
-                keys.extend(self._flatten_keys(value, search, parent_key=new_key))
-                continue
+        return paths
 
-        return keys
+    def _get_parent_of(self, path: List[str]) -> dict:
+        """Returns the dict of the `_new_experiment_description` that holds the last key of the path (not a copy)"""
+        parent = self._new_experiment_description
+        for key in path[:-1]:
+            parent = parent[key]
 
-    def _update_feature_selection(self, keys: list, parent_key: str, new_value):
+        return parent
+
+    def _update_feature_selection(self, path: List[str], variability_point: str, new_value):
         """Update the `_new_experiment_description`"""
-        level = self._new_experiment_description
-        keys.remove(parent_key)
-        for key in keys:
-            level = level[key]
+        parent = self._get_parent_of(path)
+        parent[variability_point] = deepcopy(new_value)
 
-        level[parent_key] = new_value
-
-    def _update_feature_selection_attributes(self, keys: list, parent_key: str, new_attributes: dict):
+    def _update_feature_selection_attributes(self, path: List[str], variability_point: str, new_attributes: dict):
         """Update all given values in the `_new_experiment_description` for the given path of keys"""
-        level = self._new_experiment_description
-        keys.remove(parent_key)
-        for key in keys:
-            level = level[key]
+        parent = self._get_parent_of(path)
 
         for key, value in new_attributes.items():
-            level[parent_key][key] = value
+            parent[variability_point][key] = deepcopy(value)
 
     @staticmethod
     def get_or_create(experiment: Experiment):
