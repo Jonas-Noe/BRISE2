@@ -1,5 +1,4 @@
 import logging
-import time
 import os
 import json
 
@@ -9,26 +8,21 @@ from core_entities.experiment import Experiment
 
 from tools.rabbitmq_common_tools import RabbitMQConnection, publish
 
-from enum import Enum
+from contextlib import contextmanager
 from copy import deepcopy
 from typing import Dict, List, Optional, Union
 
-# Determines how long to wait for unfinished configurations before skipping them for the next round of iteration
-RECONFIGURATION_TIMEOUT = 10  # time in seconds
-
-class State(Enum):
-    IDLE = 0  # No configuration requested or ongoing
-    CONFIG_UNFINISHED = 1  # Reconfiguration requested but not all data received (waiting for .reconfigure())
-    CONFIG_FINISHED = 2  # All reconfiguration data received
-
 class ReconfigurationModule():
-    """Handle reconfiguration of all components"""
+    """Handle reconfiguration of all components
+
+    A request (`change_variant`, `change_attributes`, and the wrappers) is checked when it is made and then pending until
+    `check_for_reconfiguration()` applies it, once. Requests are made in batches: a batch is one `with batch():` block, or
+    one message of the queue, and it is accepted or rejected as a whole. A request outside a block is a batch of one."""
 
     instance = None
 
     def __init__(self, experiment: Experiment):
         """Init the module if arguments are not None. Otherwise return the current instance/singleton"""
-        self.state = State.IDLE
         self.logger = logging.getLogger(__name__)
 
         self.experiment = experiment
@@ -38,8 +32,11 @@ class ReconfigurationModule():
         # Current feature selection
         self._new_experiment_description = deepcopy(experiment.description)
 
-        # Stores requested changes that will be performed by the executor
+        # Stores requested changes that will be performed by the executor, one per variability point and set of identifiers
         self._requested_changes = {}
+
+        # The number of open `with batch():` blocks
+        self._open_batches = 0
 
         self.executor = ReconfigurationExecutor()
 
@@ -49,99 +46,104 @@ class ReconfigurationModule():
             self.connection_thread = self._EventServiceConnection(self)
             self.connection_thread.start()
 
-    ### Annotations ###
-    def configure_method(func):
-        """Assert that configuring is allowed. Sets the state to CONFIG_UNFINISHED"""
-        def inner(self, *args, **kwargs):
-            assert self.state == State.IDLE or self.state == State.CONFIG_UNFINISHED, \
-                "Configuring not allowed in state " + self.state.name
+    @contextmanager
+    def batch(self):
+        """Collect the requests made in the block as one batch: all of them are accepted, or none.
+        If the block raises, the requests of the block are dropped, and the exception propagates.
+        A reconfiguration is not applied while a block is open."""
+        description_before = deepcopy(self._new_experiment_description)
+        requested_changes_before = dict(self._requested_changes)
 
-            self.state = State.CONFIG_UNFINISHED
-            result = func(self, *args, **kwargs)
+        self._open_batches += 1
+        try:
+            yield
+        except BaseException:
+            self._new_experiment_description = description_before
+            self._requested_changes = requested_changes_before
+            raise
+        finally:
+            self._open_batches -= 1
 
-            return result
-        return inner
-
-    @configure_method
     def change_variant(self, variability_point: str, new_feature: Union[List[Dict], Dict], parent_nodes: Optional[List] = None):
         """Request to change the given variability point to a new variant"""
-        # Search variability point
-        parent_keys_list = self._get_variability_point_keys(variability_point, parent_nodes)
-        if len(parent_keys_list) == 0:
-            if parent_nodes:
-                raise ValueError(f"Variability point {variability_point} with the parent nodes {parent_nodes} was not found in the feature selection")
-            raise ValueError("Variability point " + variability_point + " was not found in the feature selection!")
+        with self.batch():
+            # Search variability point
+            parent_keys_list = self._get_variability_point_keys(variability_point, parent_nodes)
+            if len(parent_keys_list) == 0:
+                if parent_nodes:
+                    raise ValueError(f"Variability point {variability_point} with the parent nodes {parent_nodes} was not found in the feature selection")
+                raise ValueError("Variability point " + variability_point + " was not found in the feature selection!")
+            self._require_effector(variability_point, parent_nodes)
 
-        # Update the feature selection
-        for parent_keys in parent_keys_list:
-            self._update_feature_selection(parent_keys, variability_point, new_feature)
+            # Update the feature selection
+            for parent_keys in parent_keys_list:
+                self._update_feature_selection(parent_keys, variability_point, new_feature)
 
-        # self.logger.debug("New feature selection: %s", self._new_experiment_description)
+            # self.logger.debug("New feature selection: %s", self._new_experiment_description)
 
-        self._requested_changes[variability_point] = {"description": new_feature, "identifiers": parent_nodes}
+            self._store_request(variability_point, new_feature, parent_nodes)
 
-        return self
-
-    @configure_method
     def change_attributes(self, variability_point: str, new_attributes: dict):
         """Request to change the values of a component with a given variability point"""
-        # Search variability point
-        parent_keys_list = self._get_variability_point_keys(variability_point, None)
-        if len(parent_keys_list) == 0:
-            raise ValueError("Variability point " + variability_point + " was not found in the feature selection!")
+        with self.batch():
+            # Search variability point
+            parent_keys_list = self._get_variability_point_keys(variability_point, None)
+            if len(parent_keys_list) == 0:
+                raise ValueError("Variability point " + variability_point + " was not found in the feature selection!")
+            self._require_effector(variability_point + "_Attributes", None)
 
-        # Update the feature selection
-        for parent_keys in parent_keys_list:
-            self._update_feature_selection_attributes(parent_keys, variability_point, new_attributes)
+            # Update the feature selection
+            for parent_keys in parent_keys_list:
+                self._update_feature_selection_attributes(parent_keys, variability_point, new_attributes)
 
-        self._requested_changes[variability_point + "_Attributes"] = {"description": new_attributes, "identifiers": None}
+            self._store_request(variability_point + "_Attributes", new_attributes, None)
 
-    @configure_method
     def change_variants(self, change_requests: List[Dict]):
-        """Wrapper for changing multiple variants at once.
+        """Wrapper for changing multiple variants at once, as one batch.
 
         :params change_request: Dictionaries in list must contain the keys "vp", "new_feature" and optionally "parent_nodes"
         """
+        with self.batch():
+            for request in change_requests:
+                self._require_keys("variant", request, "vp", "new_feature")
+                self.change_variant(request["vp"], request["new_feature"], request.get("parent_nodes"))
 
-        for request in change_requests:
-            if "vp" not in request or "new_feature" not in request:
-                self.logger.warning("Skipped variant change request due to missing key: %s", request)
-                continue
-
-            self.change_variant(request["vp"], request["new_feature"], request.get("parent_nodes"))
-
-        return self
-
-    @configure_method
     def change_multiple_attributes(self, change_requests: List[Dict]):
-        """Wrapper for changing multiple attributes at once.
+        """Wrapper for changing multiple attributes at once, as one batch.
 
         :params change_request: Dictionaries in list must contain the keys "vp", "new_attributes"
         """
-        for request in change_requests:
-            if "vp" not in request or "new_attributes" not in request:
-                self.logger.warning("Skipped attribute change request due to missing key: %s", request)
-                continue
+        with self.batch():
+            for request in change_requests:
+                self._require_keys("attributes", request, "vp", "new_attributes")
+                self.change_attributes(request["vp"], request["new_attributes"])
 
-            self.change_attributes(request["vp"], request["new_attributes"])
-
-        return self
-
-    def request_change(self, ch, method, properties, body):
-        """Determine the requested change from the queue"""
-        event = json.loads(body.decode())
-
-        # Process list of requests
-        if isinstance(event, list):
-            for e in event:
-                self.__handle_change_request_event(e)
+    def _require_effector(self, variability_point: str, identifiers: Optional[List]):
+        """Raise a ValueError if no effector of the variability point matches the identifiers: the request would change no component"""
+        if self.executor.has_effector(variability_point, identifiers):
             return
 
-        # Single request
-        self.__handle_change_request_event(event)
+        if identifiers:
+            raise ValueError(f"Variability point {variability_point} has no component with the parent nodes {identifiers}")
+        raise ValueError(f"Variability point {variability_point} has no component to change")
+
+    def _store_request(self, variability_point: str, description: Union[List[Dict], Dict], identifiers: Optional[List]):
+        """Store the request as the pending one for its variability point and identifiers. It replaces an earlier one and goes last"""
+        key = (variability_point, frozenset(identifiers or []))
+        self._requested_changes.pop(key, None)
+        self._requested_changes[key] = {"vp": variability_point, "description": description, "identifiers": identifiers}
+
+    def request_change(self, ch, method, properties, body):
+        """Determine the requested change from the queue. One message is one batch: a single event or a list of events"""
+        event = json.loads(body.decode())
+        events = event if isinstance(event, list) else [event]
+
+        with self.batch():
+            for e in events:
+                self.__handle_change_request_event(e)
 
     def __handle_change_request_event(self, event: dict):
-        """Perform a reconfiguration based on the event."""
+        """Request the change of the event"""
         if "type" not in event:
             raise ValueError(f"An event needs the key 'type': {event!r}")
         event_type = event["type"]
@@ -157,10 +159,8 @@ class ReconfigurationModule():
         elif event_type == "attributes":
             self._require_keys(event_type, event_data, "vp", "new_attributes")
             self.change_attributes(event_data["vp"], event_data["new_attributes"])
-        elif event_type == "done":
-            self.done()
         else:
-            raise ValueError(f"Unknown event type '{event_type}'; the valid types are 'variant', 'attributes' and 'done'")
+            raise ValueError(f"Unknown event type '{event_type}'; the valid types are 'variant' and 'attributes'")
 
     @staticmethod
     def _require_keys(event_type: str, event_data: dict, *keys: str):
@@ -169,57 +169,27 @@ class ReconfigurationModule():
             if key not in event_data:
                 raise ValueError(f"A '{event_type}' event needs the key '{key}' in its data: {event_data!r}")
 
-    def done(self):
-        """Signal that all reconfiguration requests are done. Set state to CONFIG_FINISHED"""
-        assert self.state == State.CONFIG_UNFINISHED, "No configuration requested"
-        self.state = State.CONFIG_FINISHED
-        return self
-
-    def reconfigure(self):
-        """Performs the reconfiguration"""
-        assert self.state == State.CONFIG_FINISHED, "No configuration requested or configuration is unfinished"
-
-        # Perform reconfigure plan/requests
-        for vp, changes in self._requested_changes.items():
-            self.executor.change(vp, changes["description"], self._new_experiment_description, changes["identifiers"])
-
-        self.performed_reconfigurations += 1
-        self.state = State.IDLE
-
     def check_for_reconfiguration(self) -> bool:
-        """Check if a new configuration was provided. Wait for unfinished configurations to be finished.
-
-        Return True if the configuration was performed (for unit tests)"""
-        if self.unfinished_configuration():
-            self.logger.info("Waiting for reconfiguration to finish...")
-
-        # Waiting timeout
-        start_time = time.time()
-        while self.unfinished_configuration() and (time.time() - start_time < RECONFIGURATION_TIMEOUT):
-            time.sleep(0.5)
-            pass
-
-        # Skip message
-        if self.unfinished_configuration():
-            self.logger.info("Skipped unfinished configuration requests. Attempt to reconfigure next time.")
+        """Apply the pending requests. Return True if a reconfiguration was performed, and False if no request is
+        pending or a batch is open (its requests are applied by the next call after it). A failure raises."""
+        if self._open_batches > 0 or len(self._requested_changes) == 0:
             return False
 
-        # Perform reconfiguration
-        if self.finished_configuration():
-            self.logger.info("Performing reconfiguration...")
-            self.reconfigure()
+        self.logger.info("Performing reconfiguration...")
+        self._reconfigure()
 
-            return True
+        return True
 
-        return False
+    def _reconfigure(self):
+        """Performs the reconfiguration: every pending request once, in the order requested. The requests are cleared
+        afterwards, also when a change fails, so the failed request is not applied again; the exception propagates."""
+        try:
+            for changes in self._requested_changes.values():
+                self.executor.change(changes["vp"], changes["description"], deepcopy(self._new_experiment_description), changes["identifiers"])
 
-    def unfinished_configuration(self):
-        """Return True if the state is CONFIG_UNFINSIHED. Need to wait for more configuration input"""
-        return self.state == State.CONFIG_UNFINISHED
-
-    def finished_configuration(self):
-        """Return True if the state is CONFIG_FINISHED. Can call reconfigure()"""
-        return self.state == State.CONFIG_FINISHED
+            self.performed_reconfigurations += 1
+        finally:
+            self._requested_changes.clear()
 
     def _get_variability_point_keys(self, vp: str, required_parent_nodes: Optional[List] = None) -> List[List[str]]:
         """Returns a list of lists with parent keys for the variability point. All vps must have the given parent nodes. Otherwise they will be ignored"""

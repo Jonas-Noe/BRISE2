@@ -55,21 +55,18 @@ class ReconfigurationBehaviourMock:
 
         self.__configuration_count += 1
 
-        # Check all specified triggers/actions
-        for trigger, action in self._reconfigurations.items():
-            # Check how often the action was performed/if it should be performed
-            performAmount = action.get("performAmount")
-            if performAmount is not None:
-                if len([a for a in self.__performed_actions if a == action]) >= performAmount:
-                    continue
+        # Check all specified triggers/actions. The requested changes are one batch
+        with self.reconf_module.batch():
+            for trigger, action in self._reconfigurations.items():
+                # Check how often the action was performed/if it should be performed
+                performAmount = action.get("performAmount")
+                if performAmount is not None:
+                    if len([a for a in self.__performed_actions if a == action]) >= performAmount:
+                        continue
 
-            if self._reconf_actions[trigger.split("_")[0]](action) is True:
-                self.__perform_action(action)
-                self.logger.info("Performed reconfiguration action: %s", action)
-
-        # Finish the reconfiguration process if any change was requested
-        if self.reconf_module.unfinished_configuration():
-            self.reconf_module.done()
+                if self._reconf_actions[trigger.split("_")[0]](action) is True:
+                    self.__perform_action(action)
+                    self.logger.info("Performed reconfiguration action: %s", action)
 
     def _after_default_conf_trigger(self, action):
         """Perform the action after the default configuration was measured"""

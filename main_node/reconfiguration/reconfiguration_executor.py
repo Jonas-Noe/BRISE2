@@ -33,9 +33,18 @@ class ReconfigurationExecutor():
             raise KeyError("No effector for the variability point " + variability_point + " found!")
 
         for e in self.effectors[variability_point]:
-            # Check for identifiers
-            if identifiers is not None and len(identifiers) != 0:  # Allow all identifiers if none are specified
-                if len(e.identifiers) == 0 or set(e.identifiers) != set(identifiers):  # (all identifiers must match IF any identifiers are specified)
-                    continue
+            if self._identifiers_match(e, identifiers):
+                e.change(full_description if e.full_description else new_description)
 
-            e.change(full_description if e.full_description else new_description)
+    def has_effector(self, variability_point: str, identifiers: Optional[List]) -> bool:
+        """Return True if an effector of the variability point matches the identifiers (none given: any effector of it).
+        Reads the registry of the effectors (`Effector.get_all()`)."""
+        return any(self._identifiers_match(e, identifiers) for e in Effector.get_all() if e.vp == variability_point)
+
+    @staticmethod
+    def _identifiers_match(effector: Effector, identifiers: Optional[List]) -> bool:
+        """Allow all effectors if no identifiers are specified. Otherwise the identifiers of the effector must be the same"""
+        if identifiers is None or len(identifiers) == 0:
+            return True
+
+        return len(effector.identifiers) != 0 and set(effector.identifiers) == set(identifiers)
