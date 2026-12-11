@@ -241,10 +241,3 @@ class Predictor:
                 "Transfer_learning_info",
                 {"Exp_unique_ID": self.experiment_id},
                 {"Models_dumps": self.hierarchical_models_dumps})
-
-    def get_model_by_name(self, name:str):
-        """Return the model with the matching name"""
-        for model in self.mapping_region_model.values():
-            if model.model_name == name:
-                return model
-        return None

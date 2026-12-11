@@ -79,8 +79,6 @@ class ReconfigurationModule():
             for parent_keys in parent_keys_list:
                 self._update_feature_selection(parent_keys, variability_point, new_feature)
 
-            # self.logger.debug("New feature selection: %s", self._new_experiment_description)
-
             self._store_request(variability_point, new_feature, parent_nodes)
 
     def change_attributes(self, variability_point: str, new_attributes: dict):

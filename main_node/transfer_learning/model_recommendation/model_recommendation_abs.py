@@ -27,6 +27,7 @@ class ModelRecommendation(ABC):
         """
        Get the most relevant model from the most similar experiment (if it is possible)
        to use it within the target experiment.
-       :return: a mapping of region to model to be used by predictor
+       :return: the descriptions of the models to be used by the predictor, {model name: {"Surrogate": ..., "Optimizer": ...}},
+       or None if there is no recommendation
        """
         pass

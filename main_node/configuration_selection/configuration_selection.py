@@ -101,18 +101,11 @@ class ConfigurationSelection:
                         reconf = ReconfigurationModule.get_or_create(self.experiment)
                         with reconf.batch():
                             for model_name, descriptions in transferred_mapping_models.items():
-                                # Check that the regions match
-                                model = self.predictor.get_model_by_name(model_name)
-                                if model is None or model.region != descriptions["region"]:
-                                    continue
-
-                                # Update
                                 for vp in ["Surrogate", "Optimizer"]:
                                     reconf.change_variant(vp, descriptions[vp], [model_name])
 
                         reconf.check_for_reconfiguration()
 
-                        #self.predictor.update_mapping_region_model(transferred_mapping_region_model)
                         self.logger.info(f"New combination of surrogate models is recommended for this iteration: \
                                                                  {transferred_mapping_models.values()}")
                 # Configuration transfer

@@ -1,13 +1,10 @@
-from typing import Dict, List, Optional, Union, Tuple
+from typing import Dict, List, Optional, Union
 import numpy as np
-import pickle
 
 from transfer_learning.model_recommendation.model_recommendation_abs import ModelRecommendation
 from transfer_learning.model_recommendation.metrics.metric_orchestrator import MetricOrchestrator
-from configuration_selection.model.model import Model
 from core_entities.objectives import Objectives
-from core_entities.search_space import Hyperparameter
-from core_entities.search_space import SearchSpace
+from core_entities.search_space import SearchSpace, load_search_space
 
 
 class DynamicModelRecommendation(ModelRecommendation):
@@ -37,7 +34,7 @@ class DynamicModelRecommendation(ModelRecommendation):
     def recommend_best_model(self, similar_experiments: List) -> Optional[Dict]:
         """
         Recommends the best of the available source models' combinations by time and quality criteria
-        :return: a mapping of region to model to be used by predictor
+        :return: the descriptions of the recommended models, {model name: {"Surrogate": ..., "Optimizer": ...}}, or None
         """
         if not self.was_model_recommended:
             current_iteration = (self.database.get_last_record_by_experiment_id("Experiment_state", self.experiment_id)[
@@ -141,34 +138,29 @@ class DynamicModelRecommendation(ModelRecommendation):
             if resulting_best_combination is None:
                 return None
             else:
-                search_space: SearchSpace = pickle.loads(self.database.get_last_record_by_experiment_id
-                                                         ("Search_space", self.experiment_id)["SearchspaceObject"])
-                return self._build_mapping_region_model(resulting_best_combination, search_space)
+                search_space = load_search_space(self.database, self.experiment_id)
+                return self._build_model_descriptions(resulting_best_combination, search_space)
 
-    def _build_mapping_region_model(self, model_combination: Dict,
-                                    search_space: SearchSpace) -> Dict[Tuple[Hyperparameter], Model]:
+    def _build_model_descriptions(self, model_combination: Dict, search_space: SearchSpace) -> Dict[str, Dict]:
         """
-        Rebuilds the recommended models for the current experiment.
+        Takes the description of every model of the current experiment from the recommended models' combination.
+        The regions of one level share their model, so the description of the first region of a level is taken.
         :param model_combination: dict. Description of the recommended models' combination, keyed by region index
         :param search_space: search space of the current experiment
-        :return: a mapping of region to model to be used by predictor
+        :return: the descriptions to be used by the predictor, {model name: {"Surrogate": ..., "Optimizer": ...}}
         """
-        new_descriptions = {}
-        models_types = []
-        search_space: SearchSpace = pickle.loads(self.database.get_last_record_by_experiment_id
-                                                    ("Search_space", self.experiment_id)["SearchspaceObject"])
-        
-        for i in self.experiment_description["ConfigurationSelection"]["Predictor"].items():
-            if "Model" in i[0]:
-                models_types.append(i)
+        predictor_block = self.experiment_description["ConfigurationSelection"]["Predictor"]
+        model_names = [name for name in predictor_block if "Model" in name]
 
-        for r_index_str, model_description in model_combination.items():
-            r_index = int(r_index_str)
-            model_name = models_types[r_index][0]
-            
+        new_descriptions = {}
+        for region_index, model_description in model_combination.items():
+            region = search_space.regions[int(region_index)]
+            model_name = model_names[region[0].level]
+            if model_name in new_descriptions:
+                continue
+
             new_descriptions[model_name] = {"Surrogate": model_description["Model"][0]["Surrogate"],
-                                            "Optimizer": model_description["Model"][0]["Optimizer"],
-                                            "region": search_space.regions[r_index]}
+                                            "Optimizer": model_description["Model"][0]["Optimizer"]}
         return new_descriptions
 
     @staticmethod
