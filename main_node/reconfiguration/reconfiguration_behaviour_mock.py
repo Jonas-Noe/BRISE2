@@ -8,13 +8,13 @@ from stop_condition.time_based import TimeBased
 from configuration_selection.configuration_selection import ConfigurationSelection
 
 class ReconfigurationBehaviourMock:
-    """This class handles the reconfiguration requests that are speficied/mocked in the experiment description
+    """This class handles the reconfiguration requests that are specified/mocked in the experiment description
 
     Reconfiguration behaviour can be specified under the key `Reconfiguration`.
     Direct child keys are the so called "triggers" i.e. the conditions for the reconfiguration to occur.
     Triggers can have more keys to specify the condition further.
-    There must also be a `vp` (variability point) or `attributes` and `description` of the changed variability point needs to be specified.
-    Duplicate trigger types and be marked with a suffic `_NUM` to differntiate between them.
+    An action must also have a `vp` (variability point) or an `attributes` key, and the `description` of the change.
+    Duplicate trigger types can be marked with a suffix `_NUM` to differentiate between them.
 
     Possible parameters for every action:
     - performAmount (int): How often the action will be performed
@@ -73,10 +73,10 @@ class ReconfigurationBehaviourMock:
 
     def _after_default_conf_trigger(self, action):
         """Perform the action after the default configuration was measured"""
-        return len(self._experiment.measured_configurations) < 3  # TODO: Get values that is adapted to all experiemnts
+        return len(self._experiment.measured_configurations) < 3  # TODO: Get values that are adapted to all experiments
 
     def _after_x_confs_trigger(self, action):
-        """Perform action after `amount` of new configurations"""
+        """Perform the action on every `amount` of new configuration"""
         return self.__configuration_count % action["amount"] == 0
 
     def _time_left_trigger(self, action):
@@ -84,15 +84,15 @@ class ReconfigurationBehaviourMock:
         if action in self.__performed_actions:  # Force "once" behaviour
             return False
 
-        time_trashold = action["time"]
+        time_threshold = action["time"]
         for sc in [c for c in StopConditionSelector.stop_conditions if isinstance(c, TimeBased)]:
             seconds_elapsed = (datetime.datetime.now() - sc.time_started).total_seconds()
-            if sc.interval - seconds_elapsed <= time_trashold:
+            if sc.interval - seconds_elapsed <= time_threshold:
                 return True
 
     def __perform_action(self, action):
         """Perform the given action"""
-        # Test for keys or the the program fail to show the missing key?
+        # Test for keys or the program fail to show the missing key?
 
         desc = action["description"]
         identifiers = action.get("identifiers")
