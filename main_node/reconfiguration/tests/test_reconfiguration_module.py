@@ -54,12 +54,12 @@ class TestReconfigurationModule:
         reconf_module.change_variant("SamplingStrategy", {})
 
         # Check info methods
-        assert reconf_module.finished_configuration() == False
-        assert reconf_module.unfinished_configuration() == True
+        assert reconf_module.finished_configuration() is False
+        assert reconf_module.unfinished_configuration() is True
 
         # Check check method and timeout
         start_time = time.time()
-        assert reconf_module.check_for_reconfiguration() == False
+        assert reconf_module.check_for_reconfiguration() is False
         waiting_time = time.time() - start_time
         assert waiting_time >= RECONFIGURATION_TIMEOUT, "Timeout does not work"
 
@@ -376,10 +376,10 @@ class TestReconfigurationModule:
         assert sc_selector.stop_condition_validator.expression == "t"
 
         # Assert old threads are stopped
-        assert old_sc_validator.active == False
+        assert old_sc_validator.active is False
 
         for sc in old_scs:
-            assert sc.active == False
+            assert sc.active is False
 
         # Assert that model was changed correctly
         expected_desc = copy.deepcopy(reconf_module.experiment.description)
@@ -436,7 +436,7 @@ class TestReconfigurationModule:
         experiment = reconf_module.experiment
 
         # Assert config was loaded correctly
-        assert cs.transfer_is_enabled == True
+        assert cs.transfer_is_enabled is True
         assert cs.transfer_learning_orchestrator is not None
         assert cs.transfer_learning_orchestrator.experiment_description == experiment.description
 
@@ -472,7 +472,7 @@ class TestReconfigurationModule:
         conf_trans = cs.transfer_learning_orchestrator.transfer_submodules["Configuration_transfer"]
         model_trans = cs.transfer_learning_orchestrator.transfer_submodules["Model_transfer"]
 
-        assert cs.transfer_is_enabled == True
+        assert cs.transfer_is_enabled is True
         assert isinstance(conf_trans, FewShotDecorator)
         assert model_trans is None
 
@@ -489,7 +489,7 @@ class TestReconfigurationModule:
         reconf_module.done().reconfigure()
 
         # Assert change was successful
-        assert cs.transfer_is_enabled == False
+        assert cs.transfer_is_enabled is False
         assert cs.transfer_learning_orchestrator is None
 
     def test_change_single_model(self, get_experiment):
