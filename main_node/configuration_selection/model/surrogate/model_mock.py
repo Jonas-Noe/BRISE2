@@ -14,6 +14,7 @@ class ModelMock(Surrogate):
     def create(self, features: pd.DataFrame, labels: pd.DataFrame) -> bool:
         return True
 
+    @Surrogate.monitor_runtime()
     def predict(self, cfg: pd.Series, transform: bool = True) -> pd.DataFrame:
         mapping_predicted_objective: Dict[float, str] = {}
         for o in self.objectives:

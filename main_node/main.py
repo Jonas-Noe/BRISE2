@@ -89,8 +89,10 @@ class MainThread(threading.Thread):
                 exp_desc_file_path = argv[1]
             else:
                 exp_desc_file_path = './Resources/EnergyExperiment/EnergyExperiment.json'
-                exp_desc_file_path = './Resources/tests/test_cases_product_configurations/test_case_5.json'
-                exp_desc_file_path = './Resources/tests/test_cases_product_configurations/test_case_5.json'
+                exp_desc_file_path = './Resources/tests/test_cases_product_configurations/test_case_8.json'
+                #exp_desc_file_path = './Resources/moo_benchmarks/moo_benchmarks.json'
+                #exp_desc_file_path = './Resources/HyperHeuristic/hh_experiment.json'
+                #exp_desc_file_path = './Resources/OpenML/opem_ml_experiment.json'
                 log_msg = f"The Experiment Setup was not provided and the path to an experiment file was not specified." \
                           f" The default one will be executed: {exp_desc_file_path}"
                 self.logger.warning(log_msg)
@@ -305,7 +307,7 @@ class MainThread(threading.Thread):
                           'stop_experiment_exchange', 'check_stop_condition_expression_exchange', 'logging_exchange',
                           'get_worker_capacity_exchange', 'get_new_configuration_exchange',
                           'measure_new_configuration_exchange', 'process_tasks_exchange', 'experiment_api_exchange',
-                          'reconfiguration_exchange', 'reconf_monitor_event_exchange']
+                          'reconf_monitor_event_exchange']
         for exchange in self.exchanges:
             queue_name = exchange + self.experiment.unique_id
             result = self.consume_channel.queue_declare(queue=queue_name)

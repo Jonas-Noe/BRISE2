@@ -31,6 +31,7 @@ class SklearnWrapper(Surrogate):
         self.surrogate_instance.fit(transformed_features, transformed_labels)
         return True
 
+    @Surrogate.monitor_runtime()
     def predict(self, cfg: pd.Series, transform: bool = True) -> pd.DataFrame:
         # Series to Dataframe
         configuration = pd.DataFrame(columns=cfg.index)

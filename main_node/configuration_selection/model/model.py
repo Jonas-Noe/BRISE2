@@ -316,12 +316,8 @@ class Model(Monitorable):
 
         # sort by validation score
         validated_surrogates = dict(sorted(validated_surrogates.items(), key=lambda item: item[1], reverse=True))
-
-        val_sur_monitoring = []
-        for s, score in validated_surrogates.items():
-            val_sur_monitoring.append({"uuid": s.uuid, "description": s.surrogate_description, "score": score})
-
-        self.validated_surrogates = val_sur_monitoring # Update for monitoring
+        self.validated_surrogates = [{"uuid": s.uuid, "description": s.surrogate_description, "score": score}\
+                                     for s, score in validated_surrogates.items()] # Update for monitoring
 
         # create surrogates depending on MO handling type
         created_surrogates = []

@@ -2,6 +2,7 @@ import logging
 import time
 import os
 import json
+import pika
 
 from reconfiguration.reconfiguration_executor import ReconfigurationExecutor
 
@@ -128,16 +129,30 @@ class ReconfigurationModule():
         """Determine the requested change from the queue"""
         event = json.loads(body.decode())
 
-        # Process list of requests
-        if isinstance(event, list):
-            for e in event:
-                self.__handle_change_request_event(e)
-            return
+        self.logger.info("Received reconfiguration request: %s", body)
 
-        # Single request
-        self.__handle_change_request_event(event)
+        try:
+            # Process list of requests
+            if isinstance(event, list):
+                for e in event:
+                    self._handle_change_request_event(e)
+                return self._rpc_response(ch, properties, {"status": "ok"}) # Mock response (later with validation of request)
+
+            # Single request
+            self._handle_change_request_event(event)
+            self._rpc_response(ch, properties, {"status": "ok"}) # Mock response (later with validation of request)
+
+        except Exception as e:
+            self._rpc_response(ch, properties, {"status": "error", "msg": repr(e)})
+
+    def _rpc_response(self, ch, properties, body:dict):
+        """Send a response to the reconfiguration request"""
+        ch.basic_publish(exchange="",
+            routing_key=properties.reply_to,
+            properties=pika.BasicProperties(correlation_id=properties.correlation_id),
+            body=json.dumps(body))
         
-    def __handle_change_request_event(self, event:dict):
+    def _handle_change_request_event(self, event:dict):
         """Perform a reconfiguration based on the event."""
         event_type = event["type"]
         event_data = event.get("data", {})
@@ -280,7 +295,7 @@ class ReconfigurationModule():
                                     queue=self.termination_queue_name,
                                     routing_key=self.experiment_id)
 
-            self.channel.basic_consume(queue="reconfiguration_exchange" + self.experiment_id, auto_ack=True,
+            self.channel.basic_consume(queue="reconfiguration_rpc_queue", auto_ack=True,
                                        on_message_callback=self.reconf_module.request_change)
             self.channel.basic_consume(queue=self.termination_queue_name, auto_ack=True,
                                        on_message_callback=self.stop)

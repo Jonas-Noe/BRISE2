@@ -62,11 +62,6 @@ class ReconfigurationMonitor(metaclass=Singleton):
         generalData.add_attribute_change("Start Time", int(time.time() * 1000), value_type="timestamp")
         self._update_general_data(publish=False)
 
-        # TODO: Remove demo data
-        generalData.add_attribute_change("Operator", "none")
-        generalData.add_attribute_change("Operator", "Marry Smith")
-        generalData.add_attribute_change("Operator", "John Doe")
-
     def _register_monitors(self, send_to_front_end=True):
         """Register created monitors and rescan monitors for potential replaces"""
         new_monitors = []

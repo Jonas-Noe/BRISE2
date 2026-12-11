@@ -128,6 +128,7 @@ class TreeParzenEstimator(Surrogate):
         is_built = True
         return is_built
 
+    @Surrogate.monitor_runtime()
     def predict(self, cfg: pd.Series, transform: bool = True) -> pd.DataFrame:
         if self.model == {}:
             return pd.DataFrame()

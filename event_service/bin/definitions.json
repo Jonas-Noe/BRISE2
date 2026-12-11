@@ -173,7 +173,16 @@
       "durable": true,
       "auto_delete": false,
       "arguments": {
-        "x-message-ttl": 1000
+        "x-message-ttl": 3000
+      }
+    },
+    {
+      "name": "reconfiguration_rpc_queue",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-message-ttl": 3000
       }
     }
   ],
@@ -353,15 +362,6 @@
       "name": "event_experiment_sender",
       "vhost": "/",
       "type": "fanout",
-      "durable": true,
-      "auto_delete": false,
-      "internal": false,
-      "arguments": {}
-    },
-    {
-      "name": "reconfiguration_exchange",
-      "vhost": "/",
-      "type": "direct",
       "durable": true,
       "auto_delete": false,
       "internal": false,
