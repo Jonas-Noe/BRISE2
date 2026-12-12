@@ -108,11 +108,10 @@ class Model:
             # Create surrogate for each objective function
             for i, objective in enumerate(self.objectives):
                 obj = Objectives((objective,))
-                s = self.surrogate_orchestrator.get_surrogate(description, region, obj)
                 self.__add_surrogate(description, region, vpoint, obj)
 
                 # Create another one (just once) if the surrogate is multiobjective
-                if s.multi_objective is True and i == 0:
+                if self._is_surrogate_multi_objective(description) is True and i == 0:
                     self.__add_surrogate(description, region, vpoint, self.objectives)
                 
             return
@@ -125,6 +124,15 @@ class Model:
         surrogate = self.surrogate_orchestrator.get_surrogate(description, region, objectives)
         self._surrogate_map[vpoint] = self._surrogate_map.get(vpoint, []) + [surrogate]
         self.mapping_surrogate_objective[surrogate] = objectives
+
+    @staticmethod
+    def _is_surrogate_multi_objective(description: dict):
+        """Return if the surrogate of the description is a multi objective one"""
+        if "Instance" not in description.keys():
+            return False
+
+        feature_name = list(description["Instance"].keys())[0]
+        return description["Instance"][feature_name].get("MultiObjective", False)
 
     # Real VP name provided by kwarg vpoint!
     @Effector.effector("Optimizer", identifiers="model_name")

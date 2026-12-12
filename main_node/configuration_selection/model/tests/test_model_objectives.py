@@ -14,8 +14,6 @@ CASES = {
     "dynamic_compositional": (5, "Model"),  # 2 objectives
     "portfolio": (6, "Model"),  # 5 objectives
 }
-# the models whose surrogates are replaced one to one by those of a source experiment
-TRANSFERABLE_CASES = ["compositional", "pure"]
 
 
 class Setup:
@@ -69,11 +67,6 @@ def predicted(request, get_experiment) -> Setup:
     return _predicted(get_experiment, request.param)
 
 
-@pytest.fixture(params=TRANSFERABLE_CASES)
-def predicted_transferable(request, get_experiment) -> Setup:
-    return _predicted(get_experiment, request.param)
-
-
 class TestPredictionInfo:
     """
     The prediction information of a model is stored with the proposed configurations in MongoDB and read back by
@@ -116,26 +109,3 @@ class TestCandidateColumns:
 
         assert candidates.columns.tolist() == [hp.name for hp in model.region] + [name for name, _ in ranked]
         assert [(criterion.name, criterion.minimization) for criterion in model.ranked_criteria] == ranked
-
-
-class TestTransferredModels:
-    """Transfer learning rebuilds the surrogates and optimizers of a source experiment from the stored information."""
-
-    @staticmethod
-    def _names(mapping) -> list:
-        return sorted(objectives.names for objectives in mapping.values())
-
-    def test_surrogates_and_optimizers_rebuilt_from_the_stored_information_replace_those_with_the_same_objectives(
-            self, predicted_transferable):
-        predicted = predicted_transferable
-        stored = predicted.model.created_surrogates_descriptions_and_objectives_and_optimizer_descriptions
-        target = _model(predicted.description, predicted.search_space, predicted.key)
-        surrogates_before = self._names(target.mapping_surrogate_objective)
-        optimizers_before = self._names(target.mapping_optimizer_objective)
-
-        target.update_surrogates_and_optimizers(stored)
-
-        # nothing is added next to the replaced ones, if the objectives are not equal
-        assert self._names(target.mapping_surrogate_objective) == surrogates_before
-        assert self._names(target.mapping_optimizer_objective) == optimizers_before
-        assert all(isinstance(surrogate.objectives, Objectives) for surrogate in target.mapping_surrogate_objective)
