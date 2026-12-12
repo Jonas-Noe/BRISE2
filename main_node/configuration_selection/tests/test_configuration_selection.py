@@ -1,4 +1,6 @@
 import random
+from copy import deepcopy
+from types import SimpleNamespace
 
 import numpy as np
 import pandas as pd
@@ -13,6 +15,7 @@ from core_entities.experiment import Experiment
 from core_entities.configuration import Configuration
 from core_entities.objectives import Criterion, Objectives
 from core_entities.search_space import get_search_space_record
+from reconfiguration.effector import Effector
 from tools.restore_db import RestoreDB
 
 rdb = RestoreDB()
@@ -873,3 +876,41 @@ class TestConfigurationSelection:
         temp_region = list(cs.predictor.mapping_region_model.keys())[0]
         assert len(cs.predictor.mapping_region_model[temp_region].mapping_surrogate_objective) == 1  # SO
         experiment.dump("Results")
+
+    def test_model_transfer_applies_the_recommended_surrogate_and_optimizer_to_every_model_of_the_target(
+            self, get_experiment, get_workers):
+        """
+        Every model of the target, 'Model_0' and 'Model_1' (which has two regions), gets the surrogate and the optimizer
+        that the model recommendation holds for it, each marked by a parameter of its own.
+        """
+        Effector.clear_all()
+        experiment_description, search_space = get_experiment(12)
+        experiment = Experiment(experiment_description, search_space)
+        cs = ConfigurationSelection(experiment)
+
+        # 'Model_0' changes from a multi-armed bandit to a tree-structured Parzen estimator (a bandit does not build in the
+        # numeric regions of 'Model_1'), the parameters of the estimators and the generations of the optimizers differ
+        predictor_block = experiment.description["ConfigurationSelection"]["Predictor"]
+        recommendation = {}
+        for model_name, top_n_percent, generations in [("Model_0", 20, 7), ("Model_1", 30, 11)]:
+            surrogate = deepcopy(predictor_block["Model_1"]["Surrogate"])
+            surrogate["Instance"]["TreeParzenEstimator"]["Parameters"]["top_n_percent"] = top_n_percent
+            optimizer = deepcopy(predictor_block[model_name]["Optimizer"])
+            optimizer["Instance"]["MOEA"]["Generations"] = generations
+            recommendation[model_name] = {"Surrogate": surrogate, "Optimizer": optimizer}
+        # a similar experiment is found, and the model recommendation of the stub is the only transfer
+        cs.transfer_learning_orchestrator = SimpleNamespace(
+            ted_module=SimpleNamespace(analyse_experiments_similarity=lambda: [{"Exp_unique_ID": "similar"}]),
+            transfer_submodules={"Model_transfer": SimpleNamespace(recommend_best_model=lambda _: recommendation),
+                                 "Configuration_transfer": None})
+
+        cs.send_new_configurations_to_measure("", "", "", get_workers)
+
+        models = list(cs.predictor.mapping_region_model.values())
+        assert sorted(model.model_name for model in models) == ["Model_0", "Model_1", "Model_1"]
+        expected = {"Model_0": (20, 7), "Model_1": (30, 11)}
+        for model in models:
+            (surrogate,) = model.mapping_surrogate_objective
+            (optimizer,) = model.mapping_optimizer_objective
+            assert isinstance(surrogate, TreeParzenEstimator)
+            assert (surrogate.top_n_percent, optimizer.generations) == expected[model.model_name]

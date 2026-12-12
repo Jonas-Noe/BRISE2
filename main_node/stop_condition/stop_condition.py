@@ -12,7 +12,7 @@ from tools.rabbitmq_common_tools import RabbitMQConnection, publish
 
 class StopCondition(ABC):
 
-    def __init__(self, stop_condition_parameters: dict, experiment_description: dict, experiment_id: str):
+    def __init__(self, stop_condition_parameters: dict, description: dict, experiment_id: str):
         self.database = MongoDB(os.getenv("BRISE_DATABASE_HOST"),
                                 os.getenv("BRISE_DATABASE_PORT"),
                                 os.getenv("BRISE_DATABASE_NAME"),
@@ -24,8 +24,8 @@ class StopCondition(ABC):
         self.decision = False
         self.logger = logging.getLogger(stop_condition_parameters["Name"])
         self.repetition_interval = datetime.timedelta(**{
-            experiment_description["StopCondition"]["StopConditionTriggerLogic"]["InspectionParameters"]["TimeUnit"]:
-            experiment_description["StopCondition"]["StopConditionTriggerLogic"]["InspectionParameters"]["RepetitionPeriod"]}).total_seconds()
+            description["StopConditionTriggerLogic"]["InspectionParameters"]["TimeUnit"]:
+            description["StopConditionTriggerLogic"]["InspectionParameters"]["RepetitionPeriod"]}).total_seconds()
 
     def start_threads(self):
         """
@@ -40,15 +40,11 @@ class StopCondition(ABC):
         self.processing_thread = threading.Thread(target=self.self_evaluation, args=())
         self.processing_thread.start()
 
-    def stop_threads(self, ch, method, properties, body):
-        """
-        This function stops Stop Condition microservice.
-        :param ch: pika.Channel
-        :param method:  pika.spec.Basic.GetOk
-        :param properties: pika.spec.BasicProperties
-        :param body: empty
-        """
-        self.connection_thread.stop()
+    def stop_threads(self):
+        """Stops the connection thread and ends the evaluation loop."""
+        if os.environ.get('TEST_MODE') != 'UNIT_TEST':
+            self.connection_thread.stop()
+            
         self.active = False
 
     @abstractmethod
@@ -142,4 +138,14 @@ class StopCondition(ABC):
                                     queue=self.termination_queue_name,
                                     routing_key=self.stop_condition.experiment_id)
             self.channel.basic_consume(queue=self.termination_queue_name, auto_ack=True,
-                                       on_message_callback=self.stop_condition.stop_threads)
+                                       on_message_callback=self._on_termination)
+
+        def _on_termination(self, ch, method, properties, body):
+            """
+            Callback of the termination queue: stops the Stop Condition.
+            :param ch: pika.Channel
+            :param method:  pika.spec.Basic.GetOk
+            :param properties: pika.spec.BasicProperties
+            :param body: empty
+            """
+            self.stop_condition.stop_threads()

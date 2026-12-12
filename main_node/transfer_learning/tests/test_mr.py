@@ -1,14 +1,11 @@
-from typing import Dict, Tuple
+from typing import Dict, List, Tuple, Union
 from copy import deepcopy
-from types import SimpleNamespace
 
 import numpy as np
 
-from core_entities.configuration import Configuration
 from core_entities.experiment import Experiment
 from core_entities.search_space import SearchSpace, get_search_space_record
 from configuration_selection.configuration_selection import ConfigurationSelection
-from configuration_selection.model.surrogate.tree_parzen_estimator import TreeParzenEstimator
 from transfer_learning.transfer_learning_module import TransferLearningOrchestrator
 from transfer_learning.model_recommendation.dynamic_model_recommendation import DynamicModelRecommendation
 from sklearn.gaussian_process import GaussianProcessRegressor
@@ -16,7 +13,8 @@ from tools.initial_config import load_experiment_setup
 from tools.restore_db import RestoreDB
 
 
-experiment_description_file = "./Resources/tests/test_cases_product_configurations/test_case_0.json"
+test_cases_folder = "./Resources/tests/test_cases_product_configurations/"
+experiment_description_file = test_cases_folder + "test_case_0.json"
 rdb = RestoreDB()
 
 TIME_THRESHOLD = 0.5
@@ -69,10 +67,12 @@ class TestMR:
         similar_experiments = tl.ted_module.analyse_experiments_similarity()
 
         mapping_region_model = tl.transfer_submodules["Model_transfer"].recommend_best_model(similar_experiments)
-        region = list(mapping_region_model.keys())[0]
+        assert "GaussianProcessRegressor" in mapping_region_model["Model"]["Surrogate"]["Instance"]
+
+        """region = list(mapping_region_model.keys())[0]
         isinstance(region, Tuple)
         surrogate = list(mapping_region_model[region].mapping_surrogate_objective.keys())[0]
-        assert isinstance(surrogate.surrogate_instance, GaussianProcessRegressor)
+        assert isinstance(surrogate.surrogate_instance, GaussianProcessRegressor)"""
 
     def test_soft_threshold_recommends_a_model_that_builds_too_slowly(self, get_workers, get_configurations_2_float):
         rdb.restore()
@@ -212,10 +212,12 @@ class TestMR:
         similar_experiments = tl.ted_module.analyse_experiments_similarity()
 
         mapping_region_model = tl.transfer_submodules["Model_transfer"].recommend_best_model(similar_experiments)
-        region = list(mapping_region_model.keys())[0]
+        assert "GaussianProcessRegressor" in mapping_region_model["Model"]["Surrogate"]["Instance"]
+        
+        """region = list(mapping_region_model.keys())[0]
         isinstance(region, Tuple)
         surrogate = list(mapping_region_model[region].mapping_surrogate_objective.keys())[0]
-        assert isinstance(surrogate.surrogate_instance, GaussianProcessRegressor)
+        assert isinstance(surrogate.surrogate_instance, GaussianProcessRegressor)"""
 
     def initialize_experiment(self, skeleton: Dict = None) -> Tuple[Experiment, SearchSpace]:
         experiment_description, search_space = load_experiment_setup(experiment_description_file)
@@ -231,30 +233,35 @@ class TestMR:
         return experiment, search_space
 
 
-class TestMappingRegionModel:
+class TestModelOfTheLevel:
 
-    def test_model_description_is_taken_from_the_level_of_the_region(self, get_experiment):
+    def test_model_description_is_taken_from_the_level_of_the_region(self):
         """
-        A single model description is shared by all regions on the same level, so a region index
-        must not be used to address the list of model descriptions.
+        A single model description is shared by all regions on the same level, so the recommendation holds one
+        description per model, the one that the source recorded for the regions of that level.
         """
         # test_case_15 holds 6 regions spread over 4 levels
-        experiment_description, search_space = get_experiment(15)
-        recommendation = SimpleNamespace(experiment_description=experiment_description)
-        # an empty list of surrogate descriptions keeps the models as they were constructed
-        model_combination = {str(index): {"Model": []} for index in range(len(search_space.regions))}
+        recommendation = _recommendation("Soft", test_case=15)
+        _, search_space = load_experiment_setup(test_cases_folder + "test_case_15.json")
+        predictor_block = recommendation.experiment_description["ConfigurationSelection"]["Predictor"]
+        model_names = [name for name in predictor_block if "Model" in name]
+        # the source recorded for each region the description of its level; the number of restarts marks the level
+        source = _source("source", improvement_per_step=0.05, time_to_build=FAST,
+                         n_restarts_optimizer=[region[0].level + 1 for region in search_space.regions])
 
-        mapping_region_model = DynamicModelRecommendation._build_mapping_region_model(
-            recommendation, model_combination, search_space)
+        mapping = recommendation.recommend_best_model([source])
 
-        assert list(mapping_region_model.keys()) == search_space.regions
-        for region, model in mapping_region_model.items():
-            assert model.model_name == "Model_{}".format(region[0].level)
-            assert model.region == region
+        assert mapping is not None
+        assert set(mapping) == set(model_names)
+        for level, model_name in enumerate(model_names):
+            expected = _model(n_restarts_optimizer=level + 1)
+            assert mapping[model_name]["Surrogate"] == expected["Surrogate"]
+            assert mapping[model_name]["Optimizer"] == expected["Optimizer"]
 
 
 def _model(n_restarts_optimizer: int) -> dict:
-    """The description of the model that predicted a source's configurations; the number of restarts identifies it."""
+    """The description of the model that predicted a source's configurations. The `n_restarts_optimizer` of its Gaussian
+    process regressor identifies the model, and the generations of its optimizer are ten times that number."""
     float_scaler = {"FloatTransformer": {"SklearnFloatMinMaxScaler": {"Type": "sklearn_float_transformer",
                                                                       "Class": "sklearn.MinMaxScaler"}}}
     return {"Surrogate": {"ConfigurationTransformers": deepcopy(float_scaler),
@@ -265,31 +272,38 @@ def _model(n_restarts_optimizer: int) -> dict:
                               "Class": "sklearn.gaussian_process.GaussianProcessRegressor"}}},
             "Objectives_surrogate": deepcopy(OBJECTIVE),
             "Optimizer": {"ConfigurationTransformers": deepcopy(float_scaler),
-                          "Instance": {"MOEA": {"Generations": 10, "PopulationSize": 100,
+                          "Instance": {"MOEA": {"Generations": 10 * n_restarts_optimizer, "PopulationSize": 100,
                                                 "Algorithms": {"GACO": {}}, "Type": "moea"}}},
             "Objectives_optimizer": deepcopy(OBJECTIVE)}
 
 
-def _source(name: str, improvement_per_step: float, time_to_build: float, n_restarts_optimizer: int) -> dict:
-    """A source experiment record: its best result improves by `improvement_per_step` of its start value after
-    each configuration, and the model that predicted from the fourth configuration on built in `time_to_build`."""
+def _source(name: str, improvement_per_step: float, time_to_build: float,
+            n_restarts_optimizer: Union[int, List[int]]) -> dict:
+    """A source experiment record. Its first configurations were sampled, the later ones predicted by models.
+    :param improvement_per_step: share of the start value by which the best result improves with each configuration
+    :param time_to_build: seconds that the predicting models took to build
+    :param n_restarts_optimizer: the `n_restarts_optimizer` of the Gaussian process regressor of a region's model, which
+        also marks that model in the tests: one number for a space with one region, or a list with one number per region
+    """
+    n_restarts = [n_restarts_optimizer] if isinstance(n_restarts_optimizer, int) else n_restarts_optimizer
     samples = []
     for index in range(SAMPLES):
         if index < SAMPLED:
-            prediction_info = {"0": {"Model": [], "time_to_build": 0}}
+            prediction_info = {str(region): {"Model": [], "time_to_build": 0} for region in range(len(n_restarts))}
         else:
-            prediction_info = {"0": {"Model": [_model(n_restarts_optimizer)], "time_to_build": time_to_build}}
+            prediction_info = {str(region): {"Model": [_model(n)], "time_to_build": time_to_build}
+                               for region, n in enumerate(n_restarts)}
         samples.append({"type": 0, "parameters": {}, "results": {"Y1": 1.0}, "prediction_info": prediction_info})
     curve = [{"Y1": 100.0 * (1 - improvement_per_step * index)} for index in range(SAMPLES)]
     return {"Exp_unique_ID": name, "Samples": samples, "Current_best_curve": curve, "Models_dumps": []}
 
 
-def _recommendation(threshold_type: str) -> DynamicModelRecommendation:
-    """A recommendation of a target experiment whose database holds the state and the search space it reads."""
+def _recommendation(threshold_type: str, test_case: int = 0) -> DynamicModelRecommendation:
+    """A recommendation of a target experiment (a test case) whose database holds the state and the search space it reads."""
     rdb.cleanup()
-    description, search_space = load_experiment_setup(experiment_description_file)
+    description, search_space = load_experiment_setup(test_cases_folder + "test_case_{}.json".format(test_case))
     description = deepcopy(description)
-    description["TransferLearning"]["ModelRecommendation"] = {
+    description.setdefault("TransferLearning", {})["ModelRecommendation"] = {
         "DynamicModelsRecommendation": {
             "RecommendationGranularity": {"Infinite": {"Value": np.inf}},
             "PerformanceMetric": {"AverageRelativeImprovement": {"Type": "average_relative_improvement"}},
@@ -307,9 +321,9 @@ def _recommendation(threshold_type: str) -> DynamicModelRecommendation:
 
 def _n_restarts_of_recommended_model(mapping) -> int:
     assert mapping is not None
-    (model,) = mapping.values()
-    (surrogate,) = model.mapping_surrogate_objective.keys()
-    return surrogate.surrogate_instance.n_restarts_optimizer
+    (recommended,) = mapping.values()
+    (surrogate_description,) = recommended["Surrogate"]["Instance"].values()
+    return surrogate_description["Parameters"]["n_restarts_optimizer"]
 
 
 class TestSoftThreshold:
