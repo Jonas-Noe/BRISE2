@@ -10,7 +10,7 @@ import shutil
 import uuid
 from copy import deepcopy
 from functools import wraps
-from threading import Thread
+from threading import Lock, Thread
 from typing import Union
 
 import numpy as np
@@ -66,13 +66,13 @@ class BRISEBenchmarkRunner:
             self.is_calculating_number_of_experiments = True
             logging_level = self.logger.level
             self.logger.setLevel(logging.WARNING)
-            benchmarking_function(self, *args, *kwargs)
+            benchmarking_function(self, *args, **kwargs)
             self.logger.setLevel(logging_level)
             logging.info(
                 "Benchmark is going to run %s unique Experiments (please, take into account the repetitions as well)."
                 % len(self.experiments_to_be_performed))
             self.is_calculating_number_of_experiments = False
-            benchmarking_function(self, *args, *kwargs)
+            benchmarking_function(self, *args, **kwargs)
         return wrapper
 
     def execute_experiment(self,
@@ -98,6 +98,7 @@ class BRISEBenchmarkRunner:
             self.experiments_to_be_performed.extend([experiment_id] * need_to_execute)
         else:
             self.counter += number_of_available_repetitions
+            self.logger.error("Avail rep: %s reps: %s", number_of_available_repetitions, number_of_repetitions)
             while number_of_available_repetitions < number_of_repetitions:
                 self.logger.info(f"Executing Experiment #{self.counter} out of "
                                  f"{len(self.experiments_to_be_performed) * number_of_repetitions}. "
@@ -105,6 +106,7 @@ class BRISEBenchmarkRunner:
                 if self.main_api_client.perform_experiment(experiment_description,
                                                            search_space,
                                                            wait_for_results=self._experiment_timeout):
+                    self.logger.error("Experiment performed!")
                     number_of_available_repetitions += 1
                     self.counter += 1
             return number_of_repetitions
@@ -149,7 +151,7 @@ class BRISEBenchmarkRunner:
             :return: int, number of Experiments that were executed and experiment dumps are stored.
             """
         self._base_experiment_description, self._base_search_space = \
-            load_experiment_setup("./Resources/test/test_cases_product_configurations/test_case_0.json")
+            load_experiment_setup("./Resources/tests/test_cases_product_configurations/test_case_0.json")
         self._experiment_timeout = 5 * 60
         basic_skeleton = {
             "TransferLearning": {
@@ -400,6 +402,92 @@ class BRISEBenchmarkRunner:
             self.execute_experiment(experiment_description)
 
         return self.counter
+    
+    @_benchmarkable
+    def benchmark_distribution_modes(self):
+        """
+        Benchmarks the influence of DistributionMode.
+
+        1. Runs a baseline using AsynchronousDistribution.
+        2. Sweeps through various batch sizes for BatchedDistribution.
+        3. Sweeps through various batch sizes for HybridDistribution.
+        """
+        self.logger.info('In Benchmark function ...')
+
+        self._experiment_timeout = 5 * 60
+
+        self.logger.info("Load Configuration: ...")
+        self._base_experiment_description, self._base_search_space = \
+            load_experiment_setup("./Resources/tests/test_cases_product_configurations/EnergyExperiment_Bdistr.json")
+
+        # --- Define Skeletons ---
+        # ! DistributionMode is an xor group: the parameters of a strategy belong
+        # ! inside the selected strategy, so that 'update' swaps the whole group.
+
+        # Skeleton 1: Asynchronous (Baseline)
+        async_skeleton = {
+            "DistributionMode": {
+                "AsynchronousDistribution": {
+                    "Type": "asynchronous_distribution"
+                }
+            }
+        }
+
+        # Skeleton 2: Batched (Template sweeping)
+        batched_skeleton = {
+            "DistributionMode": {
+                "BatchedDistribution": {
+                    "BatchSize": 1,
+                    "Type": "batched_distribution"
+                }
+            }
+        }
+
+        # Skeleton 3: Hybrid (Template sweeping)
+        hybrid_skeleton = {
+            "DistributionMode": {
+                "HybridDistribution": {
+                    "BatchSize": 1,
+                    "InitialTimeoutInSeconds": 5.0,
+                    "Type": "hybrid_distribution"
+                }
+            }
+        }
+
+        # Get the base experiment description
+        experiment_description = self.base_experiment_description
+
+        # --- 1. Run Baseline (Async) ---
+        self.logger.info("Executing benchmark: AsynchronousDistribution")
+        experiment_description.update(deepcopy(async_skeleton))
+        self.execute_experiment(experiment_description)
+
+        # --- 2. Run Batched Sweep ---
+        batched_sizes_to_test = [9]
+        hybrid_sizes_to_test = [6, 7, 8, 9]
+
+        for size in batched_sizes_to_test:
+            self.logger.info(f"Executing benchmark: BatchedDistribution with size {size}")
+
+            # Reset the config to the batched skeleton
+            experiment_description.update(deepcopy(batched_skeleton))
+            experiment_description['DistributionMode']['BatchedDistribution']['BatchSize'] = size
+
+            # Execute the run
+            self.execute_experiment(experiment_description)
+
+        # --- 3. Run Hybrid Sweep ---
+        for size in hybrid_sizes_to_test:
+            self.logger.info(f"Executing benchmark: HybridDistribution with size {size}")
+
+            # Reset the config to the hybrid skeleton
+            experiment_description.update(deepcopy(hybrid_skeleton))
+            experiment_description['DistributionMode']['HybridDistribution']['BatchSize'] = size
+
+            # Execute the run
+            self.execute_experiment(experiment_description)
+
+        return self.counter
 
     @_benchmarkable
     def fill_db(self):
@@ -561,17 +649,18 @@ class BRISEBenchmarkRunner:
                 }
             }
         }
+        
         # test case with 2 float parameters
         self._base_experiment_description, self._base_search_space = \
-            load_experiment_setup("./Resources/test/test_cases_product_configurations/test_case_0.json")
+            load_experiment_setup("./Resources/tests/test_cases_product_configurations/test_case_0.json")
         experiment_description = self.base_experiment_description
         experiment_description.update(deepcopy(time_based_sc_skeleton))
         experiment_description.update(deepcopy(flat_2float_model_skeleton))
         self.execute_experiment(experiment_description, number_of_repetitions=1)
-
+        
         # test case with float nom parameters
         self._base_experiment_description, self._base_search_space = \
-            load_experiment_setup("./Resources/test/test_cases_product_configurations/test_case_4.json")
+            load_experiment_setup("./Resources/tests/test_cases_product_configurations/test_case_4.json")
         experiment_description = self.base_experiment_description
         experiment_description.update(deepcopy(time_based_sc_skeleton))
         experiment_description.update(deepcopy(flat_float_nom_model_skeleton))
@@ -579,7 +668,7 @@ class BRISEBenchmarkRunner:
 
         # test case with float nom parameters and random DCH
         self._base_experiment_description, self._base_search_space = \
-            load_experiment_setup("./Resources/test/test_cases_product_configurations/test_case_9.json")
+            load_experiment_setup("./Resources/tests/test_cases_product_configurations/test_case_9.json")
         experiment_description = self.base_experiment_description
         experiment_description.update(deepcopy(time_based_sc_skeleton))
         experiment_description.update(deepcopy(flat_float_nom_model_skeleton))
@@ -587,17 +676,500 @@ class BRISEBenchmarkRunner:
 
         # test case with all parameter types and random DCH
         self._base_experiment_description, self._base_search_space = \
-            load_experiment_setup("./Resources/test/test_cases_product_configurations/test_case_2.json")
+            load_experiment_setup("./Resources/tests/test_cases_product_configurations/test_case_2.json")
         experiment_description = self.base_experiment_description
         experiment_description.update(deepcopy(time_based_sc_skeleton))
         self.execute_experiment(experiment_description, number_of_repetitions=1)
 
         # test case with all parameter types
         self._base_experiment_description, self._base_search_space = \
-            load_experiment_setup("./Resources/test/test_cases_product_configurations/test_case_2_wo_dch.json")
+            load_experiment_setup("./Resources/tests/test_cases_product_configurations/test_case_2_wo_dch.json")
         experiment_description = self.base_experiment_description
         experiment_description.update(deepcopy(time_based_sc_skeleton))
         self.execute_experiment(experiment_description, number_of_repetitions=1)
+
+        return self.counter
+    
+    @_benchmarkable
+    def dynamic_reconf_stresstest(self):
+        """Test that no crashes or failures happen due to the reconfiguration"""
+
+        reconf_sampling_and_candidate = {
+                "Reconfiguration": {
+                    "AfterXConfigurations_0": {
+                        "amount": 5,
+                        "performAmount": 1,
+                        "vp": "SamplingStrategy",
+                        "description": {"Sobol": {"Seed": 1, "Type": "sobol"}}
+                    },
+                    "AfterXConfigurations_1": {
+                        "amount": 10,
+                        "performAmount": 1,
+                        "vp": "CandidateSelector",
+                        "description": {"RandomMultiPointProposal": {"NumberOfPoints": 1, "Type": "random_multi_point"}}
+                    }
+                }
+            }
+
+        reconf_stop_condition = {
+            "Reconfiguration": {
+                "AfterXConfigurations": {
+                    "amount": 5,
+                    "performAmount": 1,
+                    "vp": "StopCondition",
+                    "description": {"Instance": {
+                        "TimeBasedSC": {
+                            "Parameters": {
+                                    "MaxRunTime": 10,
+                                    "TimeUnit": "seconds"
+                                },
+                                "Type": "time_based",
+                                "Name": "t"
+                            }
+                        },
+                        "StopConditionTriggerLogic": {
+                            "Expression": "t",
+                            "InspectionParameters": {
+                                "RepetitionPeriod": 1,
+                                "TimeUnit": "seconds"
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        reconf_optimizer = {
+            "Reconfiguration": {
+                "AfterXConfigurations": {
+                    "amount": 5,
+                    "performAmount": 1,
+                    "vp": "Optimizer",
+                    "description": {"Instance": { "RandomSearch": {
+                        "SamplingSize": 96,
+                        "MultiObjective": False,
+                        "Type": "random_search"
+                    }}}
+                }
+            }
+        }
+
+        reconf_validator = {
+            "Reconfiguration": {
+                "AfterXConfigurations": {
+                    "amount": 5,
+                    "performAmount": 1,
+                    "vp": "Validator",
+                    "description": {
+                        "ExternalValidator": {
+                            "QualityValidator": {
+                                "Split": {
+                                    "HoldOut": {
+                                        "TrainingSet": 0.6
+                                    }
+                                },
+                                "QualityThreshold": 0.3,
+                                "Type": "quality_validator"
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        reconf_surrogate = {
+            "Reconfiguration": {
+                "AfterXConfigurations": {
+                    "amount": 5,
+                    "performAmount": 1,
+                    "vp": "Surrogate",
+                    "description":{
+                        "Instance": {
+                            "LinearRegression": {
+                                "MultiObjective": False,
+                                "Type": "sklearn_model_wrapper",
+                                "Class": "sklearn.linear_model.LinearRegression"
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        reconf_rep_manager = {
+            "Reconfiguration": {
+                "AfterXConfigurations": {
+                    "amount": 5,
+                    "performAmount": 1,
+                    "vp": "RepetitionManager",
+                    "description":{
+                        "MaxFailedTasksPerConfiguration": 2,
+                        "Instance": {
+                            "QuantityBased": {
+                                "MaxTasksPerConfiguration": 2,
+                                "Type": "quantity_based"
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        reconf_transfer_learning = {
+            "Reconfiguration": {
+                "AfterXConfigurations": {
+                    "amount": 2,
+                    "performAmount": 1,
+                    "vp": "TransferLearning",
+                    "description": {}
+                }
+            }
+        }
+
+        reconf_single_optimizer = {
+            "Reconfiguration": {
+                "AfterXConfigurations": {
+                    "amount": 2,
+                    "performAmount": 1,
+                    "vp": "Optimizer",
+                    "identifiers": ["Model_1"],
+                    "description": {
+                        "Instance": {
+                            "RandomSearch": {
+                            "SamplingSize": 300,
+                            "MultiObjective": True,
+                            "Type": "random_search"
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        reconf_single_surrogate = {
+            "Reconfiguration": {
+                "AfterXConfigurations": {
+                    "amount": 2,
+                    "performAmount": 1,
+                    "vp": "Surrogate_0",
+                    "identifiers": ["Model_1"],
+                    "description": {
+                        "Instance": {
+                            "ModelMock": {
+                                "MultiObjective": True,
+                                "Type": "model_mock"
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        reconf_model = {
+            "Reconfiguration": {
+                "AfterXConfigurations": {
+                    "amount": 2,
+                    "performAmount": 1,
+                    "vp": "Model_0",
+                    "description": {
+                        "MultiObjectiveHandling": {
+                                "SurrogateType": {
+                                    "Scalar": {}
+                                }
+                            },
+                            "Surrogate": {
+                                "ValueTransformers": {
+                                    "ValueScalarizator": {
+                                        "WeightedSum": {
+                                            "Weights": [1, 2],
+                                            "Type": "weighted_sum"
+                                        }
+                                    }
+                                },
+                                "Instance": {
+                                    "MultiArmedBandit": {
+                                        "MultiObjective": False,
+                                        "CType": "std",
+                                        "CFloat": 1.0,
+                                        "Parameters": {
+                                            "c": "std"
+                                        },
+                                        "Type": "multi_armed_bandit"
+                                    }
+                                }
+                            },
+                            "Optimizer": {
+                                "Instance": {
+                                    "RandomSearch": {
+                                        "SamplingSize": 500,
+                                        "MultiObjective": True,
+                                        "Type": "random_search"
+                                    }
+                                }
+                            },
+                            "Validator": {
+                                "ExternalValidator": {
+                                    "MockValidator": {
+                                        "Type": "mock_validator"
+                                    }
+                                }
+                            },
+                            "CandidateSelector": {
+                                "BestMultiPointProposal": {
+                                    "NumberOfPoints": 1,
+                                    "Type": "best_multi_point"
+                                }
+                            }
+                    }
+                }
+            }
+        }
+
+        reconf_predictor = {
+            "Reconfiguration": {
+                "AfterXConfigurations": {
+                    "amount": 2,
+                    "performAmount": 1,
+                    "vp": "Predictor",
+                    "description": {"WindowSize": 1,
+                        "Model": {
+                            "Surrogate": {
+                                "ConfigurationTransformers": {
+                                    "FloatTransformer": {
+                                        "SklearnFloatMinMaxScaler": {
+                                            "Type": "sklearn_float_transformer",
+                                            "Class": "sklearn.MinMaxScaler"
+                                        }
+                                    }
+                                },
+                                "Instance": {
+                                    "TreeParzenEstimator": {
+                                        "MultiObjective": False,
+                                        "Parameters": {
+                                            "top_n_percent": 30,
+                                            "random_fraction": 0.1,
+                                            "bandwidth_factor": 3.0,
+                                            "min_bandwidth": 0.001
+                                        },
+                                        "Type": "tree_parzen_estimator"
+                                    }
+                                }
+                            },
+                            "Optimizer": {
+                                "ConfigurationTransformers": {
+                                    "FloatTransformer": {
+                                        "SklearnFloatMinMaxScaler": {
+                                            "Type": "sklearn_float_transformer",
+                                            "Class": "sklearn.MinMaxScaler"
+                                        }
+                                    }
+                                },
+                                "ValueTransformers": {
+                                    "AcquisitionFunction": {
+                                        "TPE_EI": {
+                                            "Type": "tpe_ei"
+                                        }
+                                    }
+                                },
+                                "Instance": {
+                                    "MOEA": {
+                                        "Generations": 10,
+                                        "PopulationSize": 100,
+                                        "Algorithms": {
+                                            "GACO": {
+                                                "MultiObjective": False
+                                            }
+                                        },
+                                        "Type": "moea"
+                                    }
+                                }
+                            },
+                            "Validator": {
+                                "ExternalValidator": {
+                                    "MockValidator": {
+                                        "Type": "mock_validator"
+                                    }
+                                }
+                            },
+                            "CandidateSelector": {
+                                "RandomMultiPointProposal": {
+                                    "NumberOfPoints": 1,
+                                    "Type": "random_multi_point"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        one_min_stop = {"StopCondition": {
+                "Instance": {
+                    "TimeBasedSC": {
+                        "Parameters": {
+                            "MaxRunTime": 60,
+                            "TimeUnit": "seconds"
+                        },
+                        "Type": "time_based",
+                        "Name": "t"
+                    }
+                },
+                "StopConditionTriggerLogic": {
+                    "Expression": "t",
+                    "InspectionParameters": {
+                        "RepetitionPeriod": 1,
+                        "TimeUnit": "seconds"
+                    }
+                }
+            }
+        }
+
+        # Only run using docker!!
+
+        # Change optimizer, validator, surrogate, etc. during experiment - Passed
+        self._base_experiment_description, self._base_search_space = \
+            load_experiment_setup("./Resources/tests/test_cases_product_configurations/test_case_dynamic.json")
+        experiment_description = self.base_experiment_description
+        
+        for reconf_skeleton in [reconf_optimizer, reconf_validator, reconf_surrogate, reconf_rep_manager]:
+            experiment_description.update(deepcopy(reconf_skeleton))
+            self.execute_experiment(experiment_description, number_of_repetitions=1)
+        
+        # Change sampling strategy, candidate selector and stop condition during the experiment for all test cases - Passed
+        for reconf_skeleton in [reconf_sampling_and_candidate, reconf_stop_condition]:
+            for exp_num in [1, 5]:
+                self._base_experiment_description, self._base_search_space = \
+                    load_experiment_setup("./Resources/tests/test_cases_product_configurations/test_case_" + str(exp_num) + ".json")
+                experiment_description = self.base_experiment_description
+                experiment_description.update(deepcopy(reconf_skeleton))
+                self.execute_experiment(experiment_description, number_of_repetitions=1)
+        
+        # Turn of transfer learning, and predictor - Passed
+        self._base_experiment_description, self._base_search_space = \
+            load_experiment_setup("./Resources/tests/test_cases_product_configurations/test_case_0.json")
+        experiment_description = self.base_experiment_description
+        experiment_description.update(deepcopy(one_min_stop))
+        
+        for reconf_skeleton in [reconf_transfer_learning, reconf_predictor]:
+            experiment_description.update(deepcopy(reconf_skeleton))
+            self.execute_experiment(experiment_description, number_of_repetitions=1)
+        
+        # Change single optimizer
+        self._base_experiment_description, self._base_search_space = \
+            load_experiment_setup("./Resources/tests/test_cases_product_configurations/test_case_8.json")
+        experiment_description = self.base_experiment_description
+        experiment_description.update(deepcopy(reconf_single_optimizer))
+        experiment_description.update(deepcopy(one_min_stop))
+        self.execute_experiment(experiment_description, number_of_repetitions=1)
+        
+        # Change entire model and single surrogate - Passed
+        self._base_experiment_description, self._base_search_space = \
+            load_experiment_setup("./Resources/tests/test_cases_product_configurations/test_case_8.json")
+        experiment_description = self.base_experiment_description
+        experiment_description.update(deepcopy(one_min_stop))
+
+        for reconf_skeleton in [reconf_model, reconf_single_surrogate]:
+            experiment_description.update(deepcopy(reconf_skeleton))
+            self.execute_experiment(experiment_description, number_of_repetitions=1)
+
+        return self.counter
+
+    @_benchmarkable
+    def dynamic_reconf_scaling_benchmark(self):
+        """Benchmark the scaling of the dynamic reconfiguration"""
+
+        config_amount = 100
+        exp_rep_amount = 5
+        scalings = [1, 10, 20, 40, 50, 60, 80, 100]
+
+        reconf_sampling_strategy = {
+            "Reconfiguration": {
+                "AfterXConfigurations": {
+                    "amount": 1,
+                    "performAmount": 1,
+                    "vp": "SamplingStrategy",
+                    "description": {"Sobol": {"Seed": 1, "Type": "sobol"}}
+                }
+            }
+        }
+
+        reconf_candidate = {
+            "Reconfiguration": {
+                "AfterXConfigurations": {
+                    "amount": 1,
+                    "performAmount": 1,
+                    "vp": "CandidateSelector",
+                    "description": {"RandomMultiPointProposal": {"NumberOfPoints": 1, "Type": "random_multi_point"}}
+                }
+            }
+        }
+
+        reconf_single_surrogate = {
+            "Reconfiguration": {
+                "AfterXConfigurations": {
+                    "amount": 1,
+                    "performAmount": 1,
+                    "vp": "Surrogate_0",
+                    "identifiers": ["Model_1"],
+                    "description": {
+                        "Instance": {
+                            "ModelMock": {
+                                "MultiObjective": True,
+                                "Type": "model_mock"
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        quanity_based_stop = {"StopCondition": {
+                "Instance": {
+                    "QuantityBasedSC": {
+                        "Parameters": {
+                            "MaxConfigs": config_amount
+                        },
+                        "Type": "quantity_based",
+                        "Name": "Q"
+                    }
+                },
+                "StopConditionTriggerLogic": {
+                    "Expression": "Q",
+                    "InspectionParameters": {
+                        "RepetitionPeriod": 1,
+                        "TimeUnit": "seconds"
+                    }
+                }
+            }
+        }
+
+        # Create experiment descriptions #
+        # Change sampling strategy and candidiate selector
+        self._base_experiment_description, self._base_search_space = \
+            load_experiment_setup("./Resources/tests/test_cases_product_configurations/test_case_dynamic.json")
+        experiment_description_1 = self.base_experiment_description
+        experiment_description_1.update(deepcopy(quanity_based_stop))
+
+        # Change single surrogate in multiple models
+        self._base_experiment_description, self._base_search_space = \
+            load_experiment_setup("./Resources/tests/test_cases_product_configurations/test_case_8.json")
+        experiment_description_2 = self.base_experiment_description
+        experiment_description_2.update(deepcopy(quanity_based_stop))
+
+        # Data structure to define which descriptions are used to test what scalings
+        reconf_data = [(experiment_description_1, [reconf_sampling_strategy, reconf_candidate]),
+                       (experiment_description_2, [reconf_single_surrogate])]
+
+        for experiment_description, reconf_skeletons in reconf_data:
+            for reconf_skeleton in reconf_skeletons:
+                for s in scalings:
+                    # Update how often the reconfiguration occurs
+                    new_amount = int(config_amount / s) if s != 1 else int(config_amount / 2)
+                    reconf_skeleton["Reconfiguration"]["AfterXConfigurations"]["amount"] = new_amount
+                    reconf_skeleton["Reconfiguration"]["AfterXConfigurations"]["performAmount"] = s
+                    
+                    experiment_description.update(deepcopy(reconf_skeleton))
+                    self.execute_experiment(experiment_description, number_of_repetitions=exp_rep_amount)
 
         return self.counter
 
@@ -667,10 +1239,15 @@ class MainAPIClient:
             queue="main_responses",
             on_message_callback=self.on_response,
             auto_ack=True)
-        self.customer_thread = self.ConsumerThread('event-service', 49153, self)
+        self.customer_thread = self.ConsumerThread('localhost', 49153, self)
         self.customer_thread.start()
         self.response = None
         self.corr_id = None
+        # pika's BlockingConnection is not thread-safe: the main thread (via
+        # perform_experiment) and the ConsumerThread (via final_event ->
+        # download_latest_dump) both call() into this same connection, so every
+        # round-trip must be serialized.
+        self._rpc_lock = Lock()
 
     def on_response(self, ch: pika.spec.Channel, method: pika.spec.methods, properties: pika.spec.BasicProperties,
                     body: bytes):
@@ -694,22 +1271,23 @@ class MainAPIClient:
             - download_dump: to download dump file
         :param param: body for a specific action. See details in specific action in main_node/api-supreme.py
         """
-        self.response = None
-        self.corr_id = str(uuid.uuid4())
+        with self._rpc_lock:
+            self.response = None
+            self.corr_id = str(uuid.uuid4())
 
-        self.channel.basic_publish(
-            exchange='',
-            routing_key=f'main_{action}_queue',
-            properties=pika.BasicProperties(
-                reply_to="main_responses",
-                correlation_id=self.corr_id,
-                headers={'body_type': 'pickle'}
-            ),
-            body=param)
+            self.channel.basic_publish(
+                exchange='',
+                routing_key=f'main_{action}_queue',
+                properties=pika.BasicProperties(
+                    reply_to="main_responses",
+                    correlation_id=self.corr_id,
+                    headers={'body_type': 'pickle'}
+                ),
+                body=param)
 
-        while self.response is None:
-            self.connection.process_data_events()
-        return self.response
+            while self.response is None:
+                self.connection.process_data_events()
+            return self.response
 
     def update_status(self):
         status_report = self.call("status")

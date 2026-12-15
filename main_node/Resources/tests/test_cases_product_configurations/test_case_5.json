@@ -220,7 +220,7 @@
         "Instance": {
             "TimeBasedSC": {
                 "Parameters": {
-                    "MaxRunTime": 30,
+                    "MaxRunTime": 300,
                     "TimeUnit": "seconds"
                 },
                 "Type": "time_based",
@@ -238,6 +238,13 @@
     "DefaultConfigurationHandler": {
         "RandomDCH": {
             "Type": "random_default_config_handler"
+        }
+    },
+    "DistributionMode": {
+        "HybridDistribution": {
+            "BatchSize": 5,
+            "InitialTimeoutInSeconds": 5.0,
+            "Type": "hybrid_distribution"
         }
     }
 }

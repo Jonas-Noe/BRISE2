@@ -7,7 +7,6 @@ from typing import Dict, Tuple
 from configuration_selection.model.surrogate.surrogate_abs import Surrogate
 from core_entities.search_space import CategoricalHyperparameter
 
-
 class MultiArmedBandit(Surrogate):
 
     def __init__(self, surrogate_description: Dict, region: Tuple, objectives: Dict):
@@ -16,6 +15,7 @@ class MultiArmedBandit(Surrogate):
         self.multi_objective = surrogate_description['Instance']['MultiArmedBandit']['MultiObjective']
         self.c = surrogate_description['Instance']['MultiArmedBandit']['Parameters']['c']
 
+    #@Surrogate.monitor_runtime()
     def create(self, features: pd.DataFrame, labels: pd.DataFrame) -> bool:
         if self.objective["Minimization"]:
             raise TypeError("Multi Armed Bandit optimizer performs only maximization tasks!")
@@ -59,15 +59,17 @@ class MultiArmedBandit(Surrogate):
         # 3. calculate UCB value of each category in every hyperparameter
         for hp in self.region:
             for feature_category in hp.categories:
-                exploration_rate = np.sqrt(
-                    np.divide(
-                        2 * np.log(len(transformed_labels)),
-                        categories_info[hp.name][feature_category]["times used"]
-                    )
-                )
-                if np.isnan(exploration_rate):
-                    # only one, but not this category was used (in previous formula nominator=inf and denominator=inf).
-                    exploration_rate = np.inf
+                n = len(transformed_labels)
+                ni = categories_info[hp.name][feature_category]["times used"]
+
+                if n < 1 or ni == 0:
+                    # untried category: quality is already np.inf (see step 2), so it is maximally attractive
+                    # regardless of c. Skipping the c * exploration_rate term also avoids 0 * np.inf == nan
+                    # when c == 0 (e.g. Parameters.c == "std" with zero-variance labels so far).
+                    categories_info[hp.name][feature_category]["UCB_value"] = np.inf
+                    continue
+
+                exploration_rate = np.sqrt(np.divide((2 * np.log(n)), ni))
                 exploitation_rate = categories_info[hp.name][feature_category]["quality"]
                 if isinstance(self.c, (int, float)):
                     c = self.c

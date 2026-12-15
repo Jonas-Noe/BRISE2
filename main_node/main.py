@@ -8,24 +8,30 @@ import pickle
 import threading
 from enum import Enum
 from sys import argv
+import time
 
 import pika
 from configuration_selection.configuration_selection import ConfigurationSelection
 from default_config_handler.default_configuration_handler_orchestrator import DefaultConfigHandlerOrchestrator
 from core_entities.configuration import Configuration
 from core_entities.experiment import Experiment
-from core_entities.search_space import Hyperparameter, get_search_space_record
+from core_entities.search_space import Hyperparameter, get_search_space_record, SearchSpace
 
 from logger.default_logger import BRISELogConfigurator
 from repeater.repeater_selector import RepeaterOrchestration
-from stop_condition.stop_condition_selector import (
-    launch_stop_condition_threads
-)
+from stop_condition.stop_condition_selector import StopConditionSelector
 from tools.front_API import API
 from tools.initial_config import load_experiment_setup
 
 from tools.mongo_dao import MongoDB
 from WorkerServiceClient.WSClient_events import WSClient
+
+from reconfiguration.reconfiguration_module import ReconfigurationModule
+from reconfiguration.reconfiguration_behaviour_mock import ReconfigurationBehaviourMock
+from reconfiguration.monitoring.reconfiguration_monitor import ReconfigurationMonitor
+from reconfiguration.monitoring.monitorable import Monitorable
+
+import reconfiguration.monitoring.monitor_logger as monitor_logger
 
 logging.getLogger("pika").setLevel(logging.WARNING)
 
@@ -58,6 +64,8 @@ class MainThread(threading.Thread):
         else:
             self.logger = logging.getLogger(__name__)
 
+        monitor_logger.init()
+
         self.experiment: Experiment = None
         self.connection: pika.BlockingConnection = None
         self.consume_channel = None
@@ -75,29 +83,41 @@ class MainThread(threading.Thread):
         self.logger.info("Starting BRISE")
         self.sub.send('log', 'info', message="Starting BRISE")
 
+        disable_monitoring = False
+
         if not self.experiment_setup:
             # Check if main.py running with a specified experiment description file path
             if len(argv) > 1:
                 exp_desc_file_path = argv[1]
+
+                if "-dm" in argv:
+                    disable_monitoring = True
             else:
                 exp_desc_file_path = './Resources/EnergyExperiment/EnergyExperiment.json'
+                exp_desc_file_path = './Resources/tests/test_cases_product_configurations/test_case_8.json'
+                exp_desc_file_path = './Resources/moo_benchmarks/test/wfg_8_portfolio.json'
+                #exp_desc_file_path = './Resources/moo_benchmarks/moo_benchmarks.json'
+                #exp_desc_file_path = './Resources/HyperHeuristic/hh_experiment.json'
+                #exp_desc_file_path = './Resources/OpenML/opem_ml_experiment.json'
                 log_msg = f"The Experiment Setup was not provided and the path to an experiment file was not specified." \
                           f" The default one will be executed: {exp_desc_file_path}"
                 self.logger.warning(log_msg)
                 self.sub.send('log', 'warning', message=log_msg)
             experiment_description, search_space = load_experiment_setup(exp_desc_file_path)
         else:
-            experiment_description = self.experiment_setup["metric_description"]
-            search_space = self.experiment_setup["search_space"]
+            experiment_description = self.experiment_setup
+            search_space = SearchSpace(self.experiment_setup["Context"]["SearchSpace"])
 
         os.makedirs("./Results/", exist_ok=True)
 
         # Initializing instance of Experiment - main data holder.
         self.experiment = Experiment(experiment_description, search_space)
+        Monitorable.experiment_id = self.experiment.unique_id # Set the experiment_id for sending via queue
+
         # self.experiment_id = self.experiment.unique_id
         # search_space.experiment_id = self.experiment_id
         Configuration.set_task_config(self.experiment.description["Context"]["TaskConfiguration"])
-
+        
         # initialize connection to rabbitmq service
         self.connection = pika.BlockingConnection(
             pika.ConnectionParameters(
@@ -144,23 +164,42 @@ class MainThread(threading.Thread):
         self.logger.debug("Experiment description and global configuration sent to the API.")
 
         # Create and launch Stop Condition services in separate threads.
-        launch_stop_condition_threads(self.experiment.unique_id)
-
+        self.sc_selector = StopConditionSelector() # Create and save instance to avoid that the effector is cleaned up!
+        self.sc_selector.launch_stop_condition_threads(self.experiment.unique_id)
+        
         # Instantiate client for Worker Service, establish connection.
         self.wsc_client = WSClient(self.experiment.unique_id)
 
         # Initialize Repetition Manager - a mechanism for handling nondeterminism.
         RepeaterOrchestration(experiment_id=self.experiment.unique_id, experiment=self.experiment)
 
-        ConfigurationSelection(self.experiment)
+        self.configuration_selection = ConfigurationSelection(self.experiment)
 
-        dch_o = DefaultConfigHandlerOrchestrator()
-        default_config_handler = dch_o.get_default_configuration_handler(experiment=self.experiment)
-        temp_msg = "Measuring default Configuration."
-        self.logger.info(temp_msg)
-        self.sub.send('log', 'info', message=temp_msg)
-        default_configuration = default_config_handler.get_default_configuration()
-        self.experiment.add_evaluated_configuration_to_experiment(default_configuration)
+        # Create reconfiguration module
+        self.reconf = ReconfigurationModule(self.experiment)
+        self.behaviour_mock = ReconfigurationBehaviourMock(self.reconf, self.configuration_selection)
+        self.reconf_monitor = ReconfigurationMonitor(self.configuration_selection)
+
+        #disable_monitoring = True # For testing
+        if disable_monitoring:
+            self.logger.info("Disabled monitoring!")
+            Monitorable.active = False
+
+        #self.reconf_monitor.send_test_data()
+        #self.reconf_monitor.test_sending_queue()
+        #self.reconf_monitor.send_coruppted_data()
+        #return
+
+        # Disable all registration because the random default conf will create a predictor
+        # and therefore register a lot of unncessary components
+        with Monitorable.no_registration():
+            dch_o = DefaultConfigHandlerOrchestrator()
+            default_config_handler = dch_o.get_default_configuration_handler(experiment=self.experiment)
+            temp_msg = "Measuring default Configuration."
+            self.logger.info(temp_msg)
+            self.sub.send('log', 'info', message=temp_msg)
+            default_configuration = default_config_handler.get_default_configuration()
+            self.experiment.add_evaluated_configuration_to_experiment(default_configuration)
 
         dictionary_dump = {"configuration": default_configuration.to_json()}
         body = json.dumps(dictionary_dump)
@@ -199,11 +238,12 @@ class MainThread(threading.Thread):
             temp_msg = f"Evaluated Default Configuration: {default_configuration}"
             self.logger.info(temp_msg)
             self.sub.send('log', 'info', message=temp_msg)
+            evaluation_time = {"evaluation_time": default_configuration.get_evaluation_time()}
 
             # starting main work: building model and choosing configuration for measuring
             self.consume_channel.basic_publish(exchange='get_worker_capacity_exchange',
                                                routing_key=self.experiment.unique_id,
-                                               body='')
+                                               body=f"{json.dumps(evaluation_time)}")
 
     def get_configurations_results(self, ch, method, properties, body):
         """
@@ -221,13 +261,23 @@ class MainThread(threading.Thread):
                 temp_msg = "-- New Configuration was evaluated. Building Target System model."
                 self.logger.info(temp_msg)
                 self.sub.send('log', 'info', message=temp_msg)
+
+                # Behaviour mock for benchmarking
+                self.behaviour_mock.new_configuration_measured(configuration)
+
+                # Reconfiguration
+                self.reconf.check_for_reconfiguration()
+
+                # Monitoring sync
+                self.reconf_monitor.sync()
+
+                evaluation_time = {"evaluation_time": configuration.get_evaluation_time()}
                 self.consume_channel.basic_publish(exchange='get_worker_capacity_exchange',
                                                    routing_key=self.experiment.unique_id,
-                                                   body='')
+                                                   body=f"{json.dumps(evaluation_time)}")
 
     def experiment_api(self, ch=None, method=None, properties=None, body=None):
-        dictionary_dump = json.loads(body.decode())
-        getattr(self.experiment, dictionary_dump)()
+        getattr(self.experiment, body.decode())()
 
     def logging_api(self, ch=None, method=None, properties=None, body=None):
         dictionary_dump = json.loads(body.decode())
@@ -242,8 +292,18 @@ class MainThread(threading.Thread):
             self.logger.info(f"Terminating experiment. Reason: {body}")
             self._state = self.State.SHUTTING_DOWN
             self._is_interrupted = True
-            optimal_configuration = self.experiment.get_final_report_and_result()
+            optimal_configuration = self.experiment.get_final_report_and_result(
+                reconf_actions=self.behaviour_mock.reconfiguration_action_amount,
+                reconf_amount=self.reconf.performed_reconfigurations)
             self._state = self.State.IDLE
+
+            # Log reconfigurations
+            self.logger.info("Performed reconfiguration actions: %s", self.behaviour_mock.reconfiguration_action_amount)
+            self.logger.info("Performed reconfigurations: %s", self.reconf.performed_reconfigurations)
+
+            # Dump montoring data
+            self.reconf_monitor.dump_data() # Can be commented out if not needed
+
             self.consume_channel.basic_publish(exchange='experiment_termination_exchange',
                                                routing_key=self.experiment.unique_id,
                                                body='')
@@ -260,7 +320,8 @@ class MainThread(threading.Thread):
                           'default_configuration_results_exchange', 'configurations_results_exchange',
                           'stop_experiment_exchange', 'check_stop_condition_expression_exchange', 'logging_exchange',
                           'get_worker_capacity_exchange', 'get_new_configuration_exchange',
-                          'measure_new_configuration_exchange', 'process_tasks_exchange', 'experiment_api_exchange']
+                          'measure_new_configuration_exchange', 'process_tasks_exchange', 'experiment_api_exchange',
+                          'reconf_monitor_event_exchange']
         for exchange in self.exchanges:
             queue_name = exchange + self.experiment.unique_id
             result = self.consume_channel.queue_declare(queue=queue_name)

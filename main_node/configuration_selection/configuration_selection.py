@@ -11,6 +11,8 @@ from tools.front_API import API
 from tools.rabbitmq_common_tools import RabbitMQConnection, publish
 from transfer_learning.transfer_learning_module import TransferLearningOrchestrator
 
+from reconfiguration.effector import Effector
+from reconfiguration.reconfiguration_module import ReconfigurationModule
 
 class ConfigurationSelection:
     """
@@ -21,23 +23,33 @@ class ConfigurationSelection:
         self.sub = API()
         self.experiment = experiment
 
-        self.predictor: Predictor = Predictor(
-            self.experiment.unique_id,
-            self.experiment.description,
-            self.experiment.search_space
-        )
-        # check if TL is available
-        if "TransferLearning" in self.experiment.description.keys():
-            self.transfer_is_enabled = True
-            self.transfer_learning_orchestrator = TransferLearningOrchestrator(self.experiment.description,
-                                                                               self.experiment.unique_id)
-        else:
-            self.transfer_is_enabled = False
+        self._init_predictor(self.experiment.description)
+        self._init_transfer_learning(self.experiment.description)
 
         self.logger = logging.getLogger(__name__)
         if os.environ.get('TEST_MODE') != 'UNIT_TEST':
             self.connection_thread = self._EventServiceConnection(self)
             self.connection_thread.start()
+
+    @Effector.effector("Predictor", full_description=True)
+    def _init_predictor(self, experiment_description):
+        self.predictor: Predictor = Predictor(
+            self.experiment.unique_id,
+            experiment_description,
+            self.experiment.search_space
+        )
+
+    @Effector.effector("TransferLearning", full_description=True)
+    def _init_transfer_learning(self, experiment_description):
+        # check if TL is available
+        if "TransferLearning" in experiment_description.keys() and\
+            len(experiment_description["TransferLearning"]) != 0:
+            self.transfer_is_enabled = True
+            self.transfer_learning_orchestrator = TransferLearningOrchestrator(experiment_description,
+                                                                               self.experiment.unique_id)
+        else:
+            self.transfer_is_enabled = False
+            self.transfer_learning_orchestrator = None
 
     def send_new_configurations_to_measure(self, ch, method, properties, body) -> Tuple[
             List[Configuration], List[Configuration]]:
@@ -82,38 +94,72 @@ class ConfigurationSelection:
                 # Model transfer
                 model_transfer_module = self.transfer_learning_orchestrator.transfer_submodules["Model_transfer"]
                 if model_transfer_module is not None:
-                    transferred_mapping_region_model = (self.transfer_learning_orchestrator.
-                                                        transfer_submodules["Model_transfer"].
-                                                        recommend_best_model(similar_experiments))
-                    if transferred_mapping_region_model is not None:
-                        self.predictor.update_mapping_region_model(transferred_mapping_region_model)
+                    transferred_mapping_models = (self.transfer_learning_orchestrator.
+                                                  transfer_submodules["Model_transfer"].
+                                                  recommend_best_model(similar_experiments))
+                    if transferred_mapping_models is not None:
+                        reconf = ReconfigurationModule.get_or_create(self.experiment)
+                        for model_name, descriptions in transferred_mapping_models.items():
+                            # Check that the regions match
+                            model = self.predictor.get_model_by_name(model_name)
+                            if model is None or model.region != descriptions["region"]:
+                                continue
+                            
+                            # Update
+                            for vp in ["Surrogate", "Optimizer"]:
+                                reconf.change_variant(vp, descriptions[vp], [model_name])
+
+                        if reconf.unfinished_configuration():
+                            reconf.done().reconfigure()
+
+                        #self.predictor.update_mapping_region_model(transferred_mapping_region_model)
                         self.logger.info(f"New combination of surrogate models is recommended for this iteration: \
-                                                                 {transferred_mapping_region_model.values()}")
+                                                                 {transferred_mapping_models.values()}")
                 # Configuration transfer
                 configuration_transfer_module = self.transfer_learning_orchestrator.transfer_submodules[
                     "Configuration_transfer"]
                 if configuration_transfer_module is not None:
-                    transferred_configurations = (
+                    offered_configurations = (
                         self.transfer_learning_orchestrator.transfer_submodules["Configuration_transfer"].
                         transfer_configurations(similar_experiments))
-                    transferred_configurations = list(filter(
-                        lambda tc: tc.parameters not in [mc.parameters for mc in
-                                                         self.experiment.measured_configurations],
-                        transferred_configurations))
-                    self.logger.info(f"Identified a set of promising configurations from a similar experiment, "
-                                     f"{transferred_configurations}")
+                    # filter out configurations the target experiment has already measured
+                    measured_parameters = [mc.parameters for mc in self.experiment.measured_configurations]
+                    transferred_configurations = [
+                        tc for tc in offered_configurations if tc.parameters not in measured_parameters]
+                    # the module had something to offer, but all of it is already measured
+                    source_exhausted = len(offered_configurations) > 0 and len(transferred_configurations) == 0
+                    if source_exhausted and model_transfer_module is None:
+                        if configuration_transfer_module.is_few_shot:
+                            # few-shot has fired; it will never offer anything again, whatever TED returns
+                            experiments_to_ban = [e["Exp_unique_ID"] for e in similar_experiments]
+                        else:
+                            # ban only the sources that can no longer contribute anything unmeasured
+                            experiments_to_ban = [e["Exp_unique_ID"] for e in similar_experiments
+                                                  if all(s["parameters"] in measured_parameters
+                                                         for s in e.get("Samples", []))]
+                        self.transfer_learning_orchestrator.ted_module.ban_experiments(experiments_to_ban)
+                    if len(transferred_configurations) > 0:
+                        self.logger.info(f"Identified a set of promising configurations from a similar experiment, "
+                                        f"{transferred_configurations}")
+                    # a fallback is only needed when no other branch would produce a configuration
+                    elif model_transfer_module is None and configuration_transfer_module.is_few_shot:
+                        self.logger.info("No promising configurations were identified! Regular prediction...")
+                        predicted_configs.extend(self._regular_prediction(needed_configs, number_of_predicted_configs))
                     # if few shot configuration transfer just take the best transferred config
                     if configuration_transfer_module.is_few_shot:
-                        predicted_configs.append(transferred_configurations[0])
-                        self.logger.info(f"Measuring the best configuration from the former experiment, "
-                                         f"if it has not been measured yet: "
-                                         f"{transferred_configurations[0]}")
+                        if len(transferred_configurations) > 0:
+                            predicted_configs.append(transferred_configurations[0])
+                            needed_configs -= 1
+                            self.logger.info(f"Measuring the best configuration from the former experiment, "
+                                             f"if it has not been measured yet: "
+                                             f"{transferred_configurations[0]}")
                     # if few shot model transfer, extend the transferred model with transferred configurations,
                     # take a single config from the prediction
                     elif model_transfer_module is not None and model_transfer_module.is_few_shot:
                         extended_configuration_list = self.experiment.measured_configurations + transferred_configurations
                         temp_predicted = self.predictor.predict(extended_configuration_list)[0]
                         predicted_configs.append(temp_predicted)
+                        needed_configs -= 1
                         self.logger.info("Measuring a configuration using the transferred model")
                     # regular transfer of configurations
                     else:
@@ -136,7 +182,7 @@ class ConfigurationSelection:
                 temp_msg = f"The model predicted {c}."
                 self.logger.info(temp_msg)
                 configs_to_be_evaluated.append(c)
-            elif len(self.experiment.measured_configurations) == self.experiment.search_space.size:
+            elif len(self.experiment.measured_configurations) >= self.experiment.search_space.size:
                 msg = "Entire Search Space has been already evaluated. Shutting down."
                 self.logger.info(msg)
                 if os.environ.get('TEST_MODE') != 'UNIT_TEST':
@@ -210,3 +256,4 @@ class ConfigurationSelection:
                                        on_message_callback=self.configuration_selection.send_new_configurations_to_measure)
             self.channel.basic_consume(queue=self.termination_queue_name, auto_ack=True,
                                        on_message_callback=self.stop)
+            
