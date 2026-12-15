@@ -35,23 +35,33 @@ class ReconfigurationMonitor(metaclass=Singleton):
         self.cs = cs
         self.logger = logging.getLogger("monitor_logger")#__name__
 
+        self.front_end_connected = False # Dont send messages until a request was received -> Saves during benchmarks
+
         # Data
         self.monitor_data = {
             "0": MonitorData("0", {"key": "General", "active": True})
         }
 
         self.not_synced = []
-        #self._send_queue = SendingQueue("front_monitor_queue", msg_combine=lambda events: {"type": "combined", "events": events})
+        self._send_queue = SendingQueue("front_monitor_queue", msg_combine=lambda events: {"type": "combined", "events": events})
 
         self._load_inital_data()
 
         # Activate monitors
-        #self._send_queue.start()
+        self._send_queue.start()
         Monitorable.active = True
 
         if os.environ.get('TEST_MODE') != 'UNIT_TEST':
             self.connection_thread = self._EventServiceConnection(self, cs.experiment.unique_id)
             self.connection_thread.start()
+
+    def dump_data(self):
+        """Dumps the monitored data as JSON file into the `Results` folder."""
+        if not Monitorable.active:
+            return
+
+        with open("Results/" + self.cs.experiment.ed_id + "_monitor_dump.json", "w", encoding="utf-8") as f:
+            f.write(json.dumps(self.monitor_data, default=vars))
 
     def _load_inital_data(self):
         """Load data from existing monitorable objects and build data"""        
@@ -310,6 +320,9 @@ class ReconfigurationMonitor(metaclass=Singleton):
         
     def _publish_to_front_end(self, events:dict|list[dict]):
         """Publish an event to the front end queue"""
+        if not self.front_end_connected:
+            return
+
         # Combine events if necessary
         event = events if isinstance(events, dict) else {"type": "combined", "events": events}
 
@@ -318,10 +331,10 @@ class ReconfigurationMonitor(metaclass=Singleton):
             if event["obj_id"] in self.not_synced:
                 return
 
-        publish("", "front_monitor_queue", json.dumps(event))
+        #publish("", "front_monitor_queue", json.dumps(event))
         #print("Published to front-end", event)
 
-        return
+        #return
 
         # Test send queue
         if isinstance(events, dict):
@@ -354,6 +367,7 @@ class ReconfigurationMonitor(metaclass=Singleton):
             event_type = event["event_type"]
             if event_type == "request_data":
                 self.logger.info("Request for monitoring data received")
+                self.front_end_connected = True
 
                 # Send back to reply_to queue of the rpc
                 ch.basic_publish(exchange="",

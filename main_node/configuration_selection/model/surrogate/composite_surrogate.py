@@ -34,7 +34,7 @@ class CompositeSurrogate(Surrogate):
 
         self.whitelist_attributes(["used"])
 
-    @Surrogate.monitor_runtime()
+    #@Surrogate.monitor_runtime()
     def create(self, features: pd.DataFrame, labels: pd.DataFrame) -> bool:
         is_built = []
         for s in self.surrogates:

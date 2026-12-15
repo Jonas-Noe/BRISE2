@@ -178,7 +178,8 @@ class Predictor(Monitorable):
         if len(model_dump) == self.search_space.number_of_levels:
             self.hierarchical_models_dumps.append(model_dump)
 
-        self.store_model_dumps_to_db()
+        # TODO: Uncomment (only for large benchmarks)
+        #self.store_model_dumps_to_db()
         return predicted_configurations
 
     def _considered_configs_for_region(self, base_considered_configs: List[Configuration],

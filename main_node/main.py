@@ -83,13 +83,19 @@ class MainThread(threading.Thread):
         self.logger.info("Starting BRISE")
         self.sub.send('log', 'info', message="Starting BRISE")
 
+        disable_monitoring = False
+
         if not self.experiment_setup:
             # Check if main.py running with a specified experiment description file path
             if len(argv) > 1:
                 exp_desc_file_path = argv[1]
+
+                if "-dm" in argv:
+                    disable_monitoring = True
             else:
                 exp_desc_file_path = './Resources/EnergyExperiment/EnergyExperiment.json'
                 exp_desc_file_path = './Resources/tests/test_cases_product_configurations/test_case_8.json'
+                exp_desc_file_path = './Resources/moo_benchmarks/test/wfg_8_portfolio.json'
                 #exp_desc_file_path = './Resources/moo_benchmarks/moo_benchmarks.json'
                 #exp_desc_file_path = './Resources/HyperHeuristic/hh_experiment.json'
                 #exp_desc_file_path = './Resources/OpenML/opem_ml_experiment.json'
@@ -173,6 +179,11 @@ class MainThread(threading.Thread):
         self.reconf = ReconfigurationModule(self.experiment)
         self.behaviour_mock = ReconfigurationBehaviourMock(self.reconf, self.configuration_selection)
         self.reconf_monitor = ReconfigurationMonitor(self.configuration_selection)
+
+        #disable_monitoring = True # For testing
+        if disable_monitoring:
+            self.logger.info("Disabled monitoring!")
+            Monitorable.active = False
 
         #self.reconf_monitor.send_test_data()
         #self.reconf_monitor.test_sending_queue()
@@ -289,6 +300,9 @@ class MainThread(threading.Thread):
             # Log reconfigurations
             self.logger.info("Performed reconfiguration actions: %s", self.behaviour_mock.reconfiguration_action_amount)
             self.logger.info("Performed reconfigurations: %s", self.reconf.performed_reconfigurations)
+
+            # Dump montoring data
+            self.reconf_monitor.dump_data() # Can be commented out if not needed
 
             self.consume_channel.basic_publish(exchange='experiment_termination_exchange',
                                                routing_key=self.experiment.unique_id,
