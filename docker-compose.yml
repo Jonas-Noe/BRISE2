@@ -36,14 +36,7 @@ services:
     ports:
       - 27017:27017
     volumes:
-      - ./mongo_db/init.js:/docker-entrypoint-initdb.d/init.js
-
-  worker_service:
-    build: ./worker_service/
-    stdin_open: true
-    tty: true
-    container_name: worker-service
-    restart: on-failure
+      - ./mongo_db/init.js:/docker-entrypoint-initdb.d/init.js:z
 
   front-end:
     build: ./frontend/
@@ -76,4 +69,4 @@ services:
     ports:
       - 27017:27017
     volumes:
-      - ./mongo_db/init_test.js:/docker-entrypoint-initdb.d/init.js
+      - ./mongo_db/init_test.js:/docker-entrypoint-initdb.d/init.js:z

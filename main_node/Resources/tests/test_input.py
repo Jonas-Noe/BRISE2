@@ -1,6 +1,4 @@
-import pytest
 
-from core_entities.experiment import Configuration
 from core_entities.experiment import Experiment
 from repeater.repeater_selector import RepeaterOrchestration
 from repeater.quantity_based import QuantityBasedType as RMQuantityBasedType
@@ -9,10 +7,9 @@ from stop_condition.stop_condition_selector import launch_stop_condition_threads
 from stop_condition.bad_configuration_based import BadConfigurationBasedType
 from stop_condition.guaranteed import GuaranteedType
 from stop_condition.time_based import TimeBased
-from stop_condition.quantity_based import QuantityBasedType as SCQuantityBasedType
-from stop_condition.guaranteed import GuaranteedType
 from stop_condition.few_shot_learning_based import FewShotLearningBased
 from configuration_selection.configuration_selection import ConfigurationSelection
+from reconfiguration.reconfiguration_module import ReconfigurationModule
 from configuration_selection.model.validator.quality_validator import QualityValidator
 from configuration_selection.model.validator.mock_validator import MockValidator
 from default_config_handler.random_default_config_handler import RandomDefaultConfigurationHandler
@@ -47,14 +44,15 @@ class TestInput:
         # create experiment entity
         experiment = Experiment(experiment_description, search_space)
         assert experiment.description["Context"]["TaskConfiguration"]["TaskName"] == expected_experiment
+        reconf_module = ReconfigurationModule(experiment)
         # launch_stop_condition_threads without threading
-        activatedSCs = launch_stop_condition_threads(experiment_id=experiment.unique_id,experiment=experiment)
+        activatedSCs = launch_stop_condition_threads(experiment_id=experiment.unique_id, effector_registry=reconf_module.executor.registry, experiment=experiment)
         assert isinstance(activatedSCs[0], BadConfigurationBasedType)
         # repetition management
-        r = RepeaterOrchestration(experiment_id=experiment.unique_id, experiment=experiment)
+        r = RepeaterOrchestration(experiment_id=experiment.unique_id, effector_registry=reconf_module.executor.registry, experiment=experiment)
         assert isinstance(r.get_repeater(), RMQuantityBasedType)
         # configuration selection
-        cs = ConfigurationSelection(experiment)
+        cs = ConfigurationSelection(experiment, reconf_module)
         assert len(list(list(cs.predictor.mapping_region_model.values())[0].mapping_surrogate_objective.keys())[0].mapping_config_transformer_parameter) == 1
         assert len(list(list(cs.predictor.mapping_region_model.values())[0].mapping_surrogate_objective.keys())[0].value_transformers) == 0
         assert len(list(list(cs.predictor.mapping_region_model.values())[0].mapping_optimizer_objective.keys())[0].mapping_config_transformer_parameter) == 4
@@ -90,14 +88,15 @@ class TestInput:
         # create experiment entity
         experiment = Experiment(experiment_description, search_space)
         assert experiment.description["Context"]["TaskConfiguration"]["TaskName"] == expected_experiment
+        reconf_module = ReconfigurationModule(experiment)
         # launch_stop_condition_threads without threading
-        activatedSCs = launch_stop_condition_threads(experiment_id=experiment.unique_id,experiment=experiment)
+        activatedSCs = launch_stop_condition_threads(experiment_id=experiment.unique_id, effector_registry=reconf_module.executor.registry, experiment=experiment)
         assert isinstance(activatedSCs[0], TimeBased)
         # repetition management
-        r = RepeaterOrchestration(experiment_id=experiment.unique_id, experiment=experiment)
+        r = RepeaterOrchestration(experiment_id=experiment.unique_id, effector_registry=reconf_module.executor.registry, experiment=experiment)
         assert isinstance(r.get_repeater(), AcceptableErrorBasedType)
         # configuration selection
-        cs = ConfigurationSelection(experiment)
+        cs = ConfigurationSelection(experiment, reconf_module)
         assert len(list(list(cs.predictor.mapping_region_model.values())[0].mapping_surrogate_objective.keys())[0].mapping_config_transformer_parameter) == 1
         assert len(list(list(cs.predictor.mapping_region_model.values())[0].mapping_surrogate_objective.keys())[0].value_transformers) == 1
         assert len(list(list(cs.predictor.mapping_region_model.values())[0].mapping_optimizer_objective.keys())[0].mapping_config_transformer_parameter) == 3
@@ -128,13 +127,14 @@ class TestInput:
         # create experiment entity
         experiment = Experiment(experiment_description, search_space)
         assert experiment.description["Context"]["TaskConfiguration"]["TaskName"] == expected_experiment
+        reconf_module = ReconfigurationModule(experiment)
         # launch_stop_condition_threads without threading
-        activatedSCs = launch_stop_condition_threads(experiment_id=experiment.unique_id,experiment=experiment)
+        activatedSCs = launch_stop_condition_threads(experiment_id=experiment.unique_id, effector_registry=reconf_module.executor.registry, experiment=experiment)
         assert isinstance(activatedSCs[0], GuaranteedType)
         # repetition management
-        r = RepeaterOrchestration(experiment_id=experiment.unique_id, experiment=experiment)
+        r = RepeaterOrchestration(experiment_id=experiment.unique_id, effector_registry=reconf_module.executor.registry, experiment=experiment)
         assert isinstance(r.get_repeater(), RMQuantityBasedType)
-        cs = ConfigurationSelection(experiment=experiment)
+        cs = ConfigurationSelection(experiment, reconf_module)
         assert len(list(list(cs.predictor.mapping_region_model.values())[0].mapping_surrogate_objective.keys())[0].mapping_config_transformer_parameter) == 4
         assert len(list(list(cs.predictor.mapping_region_model.values())[0].mapping_surrogate_objective.keys())[0].value_transformers) == 0
         assert len(list(list(cs.predictor.mapping_region_model.values())[0].mapping_optimizer_objective.keys())[0].mapping_config_transformer_parameter) == 4
@@ -146,8 +146,6 @@ class TestInput:
             dch_o = DefaultConfigHandlerOrchestrator()
             dch = dch_o.get_default_configuration_handler(experiment)
             assert dch.default_configuration_handler_description['Type'] == 'random_default_config_handler'
-        if "TransferLearning" in experiment.description.keys():
-            tl = TransferLearningOrchestrator(experiment_id=experiment.unique_id, experiment_description=experiment.description)
         assert "TransferLearning" not in experiment.description.keys()
 
     def test_3(self):
@@ -165,13 +163,14 @@ class TestInput:
         # create experiment entity
         experiment = Experiment(experiment_description, search_space)
         assert experiment.description["Context"]["TaskConfiguration"]["TaskName"] == expected_experiment
+        reconf_module = ReconfigurationModule(experiment)
         # launch_stop_condition_threads without threading
-        activatedSCs = launch_stop_condition_threads(experiment_id=experiment.unique_id,experiment=experiment)
+        activatedSCs = launch_stop_condition_threads(experiment_id=experiment.unique_id, effector_registry=reconf_module.executor.registry, experiment=experiment)
         assert isinstance(activatedSCs[0], BadConfigurationBasedType)
         # repetition management
-        r = RepeaterOrchestration(experiment_id=experiment.unique_id, experiment=experiment)
+        r = RepeaterOrchestration(experiment_id=experiment.unique_id, effector_registry=reconf_module.executor.registry, experiment=experiment)
         assert isinstance(r.get_repeater(), AcceptableErrorBasedType)
-        cs = ConfigurationSelection(experiment=experiment)
+        cs = ConfigurationSelection(experiment, reconf_module)
         assert len(list(list(cs.predictor.mapping_region_model.values())[0].mapping_surrogate_objective.keys())[0].mapping_config_transformer_parameter) == 4
         assert len(list(list(cs.predictor.mapping_region_model.values())[0].mapping_surrogate_objective.keys())[0].value_transformers) == 0
         assert len(list(list(cs.predictor.mapping_region_model.values())[0].mapping_optimizer_objective.keys())[0].mapping_config_transformer_parameter) == 3
@@ -183,8 +182,6 @@ class TestInput:
             dch_o = DefaultConfigHandlerOrchestrator()
             dch = dch_o.get_default_configuration_handler(experiment)
             assert dch.default_configuration_handler_description['Type'] == 'random_default_config_handler'
-        if "TransferLearning" in experiment.description.keys():
-            tl = TransferLearningOrchestrator(experiment_id=experiment.unique_id, experiment_description=experiment.description)
         assert "TransferLearning" not in experiment.description.keys()
 
     def test_4(self):
@@ -200,13 +197,14 @@ class TestInput:
         # create experiment entity
         experiment = Experiment(experiment_description, search_space)
         assert experiment.description["Context"]["TaskConfiguration"]["TaskName"] == expected_experiment
+        reconf_module = ReconfigurationModule(experiment)
         # launch_stop_condition_threads without threading
-        activatedSCs = launch_stop_condition_threads(experiment_id=experiment.unique_id, experiment=experiment)
+        activatedSCs = launch_stop_condition_threads(experiment_id=experiment.unique_id, effector_registry=reconf_module.executor.registry, experiment=experiment)
         assert isinstance(activatedSCs[0], FewShotLearningBased)
         # repetition management
-        r = RepeaterOrchestration(experiment_id=experiment.unique_id, experiment=experiment)
+        r = RepeaterOrchestration(experiment_id=experiment.unique_id, effector_registry=reconf_module.executor.registry, experiment=experiment)
         assert isinstance(r.get_repeater(), AcceptableErrorBasedType)
-        cs = ConfigurationSelection(experiment=experiment)
+        cs = ConfigurationSelection(experiment, reconf_module)
         assert len(list(list(cs.predictor.mapping_region_model.values())[0].mapping_surrogate_objective.keys())[
                        0].mapping_config_transformer_parameter) == 1
         assert len(list(list(cs.predictor.mapping_region_model.values())[0].mapping_surrogate_objective.keys())[
@@ -239,13 +237,14 @@ class TestInput:
         # create experiment entity
         experiment = Experiment(experiment_description, search_space)
         assert experiment.description["Context"]["TaskConfiguration"]["TaskName"] == expected_experiment
+        reconf_module = ReconfigurationModule(experiment)
         # launch_stop_condition_threads without threading
-        activatedSCs = launch_stop_condition_threads(experiment_id=experiment.unique_id,experiment=experiment)
+        activatedSCs = launch_stop_condition_threads(experiment_id=experiment.unique_id, effector_registry=reconf_module.executor.registry, experiment=experiment)
         assert isinstance(activatedSCs[0], TimeBased)
         # repetition management
-        r = RepeaterOrchestration(experiment_id=experiment.unique_id, experiment=experiment)
+        r = RepeaterOrchestration(experiment_id=experiment.unique_id, effector_registry=reconf_module.executor.registry, experiment=experiment)
         assert isinstance(r.get_repeater(), AcceptableErrorBasedType)
-        cs = ConfigurationSelection(experiment=experiment)
+        cs = ConfigurationSelection(experiment, reconf_module)
         assert len(list(list(cs.predictor.mapping_region_model.values())[0].mapping_surrogate_objective.keys())[0].mapping_config_transformer_parameter) == 1  # the nominal transformer of the first surrogate
         assert len(list(list(cs.predictor.mapping_region_model.values())[0].mapping_surrogate_objective.keys())[0].value_transformers) == 0
         assert len(list(list(cs.predictor.mapping_region_model.values())[0].mapping_optimizer_objective.keys())[0].mapping_config_transformer_parameter) == 3
@@ -257,8 +256,6 @@ class TestInput:
             dch_o = DefaultConfigHandlerOrchestrator()
             dch = dch_o.get_default_configuration_handler(experiment)
             assert isinstance(dch, RandomDefaultConfigurationHandler)
-        if "TransferLearning" in experiment.description.keys():
-            tl = TransferLearningOrchestrator(experiment_id=experiment.unique_id, experiment_description=experiment.description)
         assert "TransferLearning" not in experiment.description.keys()
     def test_6(self):
         """
@@ -274,13 +271,14 @@ class TestInput:
         # create experiment entity
         experiment = Experiment(experiment_description, search_space)
         assert experiment.description["Context"]["TaskConfiguration"]["TaskName"] == expected_experiment
+        reconf_module = ReconfigurationModule(experiment)
         # launch_stop_condition_threads without threading
-        activatedSCs = launch_stop_condition_threads(experiment_id=experiment.unique_id, experiment=experiment)
+        activatedSCs = launch_stop_condition_threads(experiment_id=experiment.unique_id, effector_registry=reconf_module.executor.registry, experiment=experiment)
         assert isinstance(activatedSCs[0], GuaranteedType)
         # repetition management
-        r = RepeaterOrchestration(experiment_id=experiment.unique_id, experiment=experiment)
+        r = RepeaterOrchestration(experiment_id=experiment.unique_id, effector_registry=reconf_module.executor.registry, experiment=experiment)
         assert isinstance(r.get_repeater(), RMQuantityBasedType)
-        cs = ConfigurationSelection(experiment=experiment)
+        cs = ConfigurationSelection(experiment, reconf_module)
         assert len(list(list(cs.predictor.mapping_region_model.values())[0].mapping_surrogate_objective.keys())[
                        0].mapping_config_transformer_parameter) == 1
         assert len(list(list(cs.predictor.mapping_region_model.values())[0].mapping_surrogate_objective.keys())[
@@ -309,13 +307,14 @@ class TestInput:
         # create experiment entity
         experiment = Experiment(experiment_description, search_space)
         assert experiment.description["Context"]["TaskConfiguration"]["TaskName"] == expected_experiment
+        reconf_module = ReconfigurationModule(experiment)
         # launch_stop_condition_threads without threading
-        activatedSCs = launch_stop_condition_threads(experiment_id=experiment.unique_id, experiment=experiment)
+        activatedSCs = launch_stop_condition_threads(experiment_id=experiment.unique_id, effector_registry=reconf_module.executor.registry, experiment=experiment)
         assert isinstance(activatedSCs[0], GuaranteedType)
         # repetition management
-        r = RepeaterOrchestration(experiment_id=experiment.unique_id, experiment=experiment)
+        r = RepeaterOrchestration(experiment_id=experiment.unique_id, effector_registry=reconf_module.executor.registry, experiment=experiment)
         assert isinstance(r.get_repeater(), AcceptableErrorBasedType)
-        cs = ConfigurationSelection(experiment=experiment)
+        cs = ConfigurationSelection(experiment, reconf_module)
         assert len(list(list(cs.predictor.mapping_region_model.values())[0].mapping_surrogate_objective.keys())[
                        0].mapping_config_transformer_parameter) == 1
         assert len(list(list(cs.predictor.mapping_region_model.values())[0].mapping_surrogate_objective.keys())[
@@ -348,13 +347,14 @@ class TestInput:
         # create experiment entity
         experiment = Experiment(experiment_description, search_space)
         assert experiment.description["Context"]["TaskConfiguration"]["TaskName"] == expected_experiment
+        reconf_module = ReconfigurationModule(experiment)
         # launch_stop_condition_threads without threading
-        activatedSCs = launch_stop_condition_threads(experiment_id=experiment.unique_id, experiment=experiment)
+        activatedSCs = launch_stop_condition_threads(experiment_id=experiment.unique_id, effector_registry=reconf_module.executor.registry, experiment=experiment)
         assert isinstance(activatedSCs[0], TimeBased)
         # repetition management
-        r = RepeaterOrchestration(experiment_id=experiment.unique_id, experiment=experiment)
+        r = RepeaterOrchestration(experiment_id=experiment.unique_id, effector_registry=reconf_module.executor.registry, experiment=experiment)
         assert isinstance(r.get_repeater(), RMQuantityBasedType)
-        cs = ConfigurationSelection(experiment=experiment)
+        cs = ConfigurationSelection(experiment, reconf_module)
         assert len(list(list(cs.predictor.mapping_region_model.values())[0].mapping_surrogate_objective.keys())[
                        0].mapping_config_transformer_parameter) == 0
         assert len(list(list(cs.predictor.mapping_region_model.values())[0].mapping_surrogate_objective.keys())[
@@ -382,13 +382,14 @@ class TestInput:
         # create experiment entity
         experiment = Experiment(experiment_description, search_space)
         assert experiment.description["Context"]["TaskConfiguration"]["TaskName"] == expected_experiment
+        reconf_module = ReconfigurationModule(experiment)
         # launch_stop_condition_threads without threading
-        activatedSCs = launch_stop_condition_threads(experiment_id=experiment.unique_id, experiment=experiment)
+        activatedSCs = launch_stop_condition_threads(experiment_id=experiment.unique_id, effector_registry=reconf_module.executor.registry, experiment=experiment)
         assert isinstance(activatedSCs[0], FewShotLearningBased)
         # repetition management
-        r = RepeaterOrchestration(experiment_id=experiment.unique_id, experiment=experiment)
+        r = RepeaterOrchestration(experiment_id=experiment.unique_id, effector_registry=reconf_module.executor.registry, experiment=experiment)
         assert isinstance(r.get_repeater(), RMQuantityBasedType)
-        cs = ConfigurationSelection(experiment=experiment)
+        cs = ConfigurationSelection(experiment, reconf_module)
         assert len(list(list(cs.predictor.mapping_region_model.values())[0].mapping_surrogate_objective.keys())[
                        0].mapping_config_transformer_parameter) == 0
         assert len(list(list(cs.predictor.mapping_region_model.values())[0].mapping_surrogate_objective.keys())[
@@ -426,14 +427,15 @@ class TestInput:
         # create experiment entity
         experiment = Experiment(experiment_description, search_space)
         assert experiment.description["Context"]["TaskConfiguration"]["TaskName"] == expected_experiment
+        reconf_module = ReconfigurationModule(experiment)
         # launch_stop_condition_threads without threading
-        activatedSCs = launch_stop_condition_threads(experiment_id=experiment.unique_id,experiment=experiment)
+        activatedSCs = launch_stop_condition_threads(experiment_id=experiment.unique_id, effector_registry=reconf_module.executor.registry, experiment=experiment)
         assert isinstance(activatedSCs[0], TimeBased)
         # repetition management
-        r = RepeaterOrchestration(experiment_id=experiment.unique_id, experiment=experiment)
+        r = RepeaterOrchestration(experiment_id=experiment.unique_id, effector_registry=reconf_module.executor.registry, experiment=experiment)
         assert isinstance(r.get_repeater(), AcceptableErrorBasedType)
         # configuration selection
-        cs = ConfigurationSelection(experiment)
+        cs = ConfigurationSelection(experiment, reconf_module)
         assert len(list(list(cs.predictor.mapping_region_model.values())[0].mapping_surrogate_objective.keys())[0].mapping_config_transformer_parameter) == 0
         assert len(list(list(cs.predictor.mapping_region_model.values())[0].mapping_surrogate_objective.keys())[0].value_transformers) == 0
         assert len(list(list(cs.predictor.mapping_region_model.values())[0].mapping_optimizer_objective.keys())[0].mapping_config_transformer_parameter) == 0
@@ -464,14 +466,15 @@ class TestInput:
         # create experiment entity
         experiment = Experiment(experiment_description, search_space)
         assert experiment.description["Context"]["TaskConfiguration"]["TaskName"] == expected_experiment
+        reconf_module = ReconfigurationModule(experiment)
         # launch_stop_condition_threads without threading
-        activatedSCs = launch_stop_condition_threads(experiment_id=experiment.unique_id, experiment=experiment)
+        activatedSCs = launch_stop_condition_threads(experiment_id=experiment.unique_id, effector_registry=reconf_module.executor.registry, experiment=experiment)
         assert isinstance(activatedSCs[0], GuaranteedType)
         # repetition management
-        r = RepeaterOrchestration(experiment_id=experiment.unique_id, experiment=experiment)
+        r = RepeaterOrchestration(experiment_id=experiment.unique_id, effector_registry=reconf_module.executor.registry, experiment=experiment)
         assert isinstance(r.get_repeater(), AcceptableErrorBasedType)
         # configuration selection
-        cs = ConfigurationSelection(experiment)
+        cs = ConfigurationSelection(experiment, reconf_module)
         assert len(list(list(cs.predictor.mapping_region_model.values())[0].mapping_surrogate_objective.keys())[
                        0].mapping_config_transformer_parameter) == 0
         assert len(list(list(cs.predictor.mapping_region_model.values())[0].mapping_surrogate_objective.keys())[
@@ -508,14 +511,15 @@ class TestInput:
         # create experiment entity
         experiment = Experiment(experiment_description, search_space)
         assert experiment.description["Context"]["TaskConfiguration"]["TaskName"] == expected_experiment
+        reconf_module = ReconfigurationModule(experiment)
         # launch_stop_condition_threads without threading
-        activatedSCs = launch_stop_condition_threads(experiment_id=experiment.unique_id, experiment=experiment)
+        activatedSCs = launch_stop_condition_threads(experiment_id=experiment.unique_id, effector_registry=reconf_module.executor.registry, experiment=experiment)
         assert isinstance(activatedSCs[0], FewShotLearningBased)
         # repetition management
-        r = RepeaterOrchestration(experiment_id=experiment.unique_id, experiment=experiment)
+        r = RepeaterOrchestration(experiment_id=experiment.unique_id, effector_registry=reconf_module.executor.registry, experiment=experiment)
         assert isinstance(r.get_repeater(), AcceptableErrorBasedType)
         # configuration selection
-        cs = ConfigurationSelection(experiment=experiment)
+        cs = ConfigurationSelection(experiment, reconf_module)
         assert len(list(list(cs.predictor.mapping_region_model.values())[0].mapping_surrogate_objective.keys())[
                        0].mapping_config_transformer_parameter) == 0
         assert len(list(list(cs.predictor.mapping_region_model.values())[0].mapping_surrogate_objective.keys())[
@@ -548,14 +552,15 @@ class TestInput:
         # create experiment entity
         experiment = Experiment(experiment_description, search_space)
         assert experiment.description["Context"]["TaskConfiguration"]["TaskName"] == expected_experiment
+        reconf_module = ReconfigurationModule(experiment)
         # launch_stop_condition_threads without threading
-        activatedSCs = launch_stop_condition_threads(experiment_id=experiment.unique_id,experiment=experiment)
+        activatedSCs = launch_stop_condition_threads(experiment_id=experiment.unique_id, effector_registry=reconf_module.executor.registry, experiment=experiment)
         assert isinstance(activatedSCs[0], BadConfigurationBasedType)
         # repetition management
-        r = RepeaterOrchestration(experiment_id=experiment.unique_id, experiment=experiment)
+        r = RepeaterOrchestration(experiment_id=experiment.unique_id, effector_registry=reconf_module.executor.registry, experiment=experiment)
         assert isinstance(r.get_repeater(), AcceptableErrorBasedType)
         # configuration selection
-        cs = ConfigurationSelection(experiment)
+        cs = ConfigurationSelection(experiment, reconf_module)
         assert len(list(list(cs.predictor.mapping_region_model.values())[0].mapping_surrogate_objective.keys())[0].mapping_config_transformer_parameter) == 4
         assert len(list(list(cs.predictor.mapping_region_model.values())[0].mapping_surrogate_objective.keys())[0].value_transformers) == 0
         assert len(list(list(cs.predictor.mapping_region_model.values())[0].mapping_optimizer_objective.keys())[0].mapping_config_transformer_parameter) == 4
@@ -584,14 +589,15 @@ class TestInput:
         # create experiment entity
         experiment = Experiment(experiment_description, search_space)
         assert experiment.description["Context"]["TaskConfiguration"]["TaskName"] == expected_experiment
+        reconf_module = ReconfigurationModule(experiment)
         # launch_stop_condition_threads without threading
-        activatedSCs = launch_stop_condition_threads(experiment_id=experiment.unique_id, experiment=experiment)
+        activatedSCs = launch_stop_condition_threads(experiment_id=experiment.unique_id, effector_registry=reconf_module.executor.registry, experiment=experiment)
         assert isinstance(activatedSCs[0], FewShotLearningBased)
         # repetition management
-        r = RepeaterOrchestration(experiment_id=experiment.unique_id, experiment=experiment)
+        r = RepeaterOrchestration(experiment_id=experiment.unique_id, effector_registry=reconf_module.executor.registry, experiment=experiment)
         assert isinstance(r.get_repeater(), AcceptableErrorBasedType)
         # configuration selection
-        cs = ConfigurationSelection(experiment=experiment)
+        cs = ConfigurationSelection(experiment, reconf_module)
         assert len(list(list(cs.predictor.mapping_region_model.values())[0].mapping_surrogate_objective.keys())[
                        0].mapping_config_transformer_parameter) == 0
         assert len(list(list(cs.predictor.mapping_region_model.values())[0].mapping_surrogate_objective.keys())[
@@ -624,14 +630,15 @@ class TestInput:
         # create experiment entity
         experiment = Experiment(experiment_description, search_space)
         assert experiment.description["Context"]["TaskConfiguration"]["TaskName"] == expected_experiment
+        reconf_module = ReconfigurationModule(experiment)
         # launch_stop_condition_threads without threading
-        activatedSCs = launch_stop_condition_threads(experiment_id=experiment.unique_id, experiment=experiment)
+        activatedSCs = launch_stop_condition_threads(experiment_id=experiment.unique_id, effector_registry=reconf_module.executor.registry, experiment=experiment)
         assert isinstance(activatedSCs[0], TimeBased)
         # repetition management
-        r = RepeaterOrchestration(experiment_id=experiment.unique_id, experiment=experiment)
+        r = RepeaterOrchestration(experiment_id=experiment.unique_id, effector_registry=reconf_module.executor.registry, experiment=experiment)
         assert isinstance(r.get_repeater(), RMQuantityBasedType)
         # configuration selection
-        cs = ConfigurationSelection(experiment=experiment)
+        cs = ConfigurationSelection(experiment, reconf_module)
         assert len(list(list(cs.predictor.mapping_region_model.values())[0].mapping_surrogate_objective.keys())[
                        0].mapping_config_transformer_parameter) == 2
         assert len(list(list(cs.predictor.mapping_region_model.values())[0].mapping_surrogate_objective.keys())[
@@ -658,14 +665,15 @@ class TestInput:
         # create experiment entity
         experiment = Experiment(experiment_description, search_space)
         assert experiment.description["Context"]["TaskConfiguration"]["TaskName"] == expected_experiment
+        reconf_module = ReconfigurationModule(experiment)
         # launch_stop_condition_threads without threading
-        activatedSCs = launch_stop_condition_threads(experiment_id=experiment.unique_id, experiment=experiment)
+        activatedSCs = launch_stop_condition_threads(experiment_id=experiment.unique_id, effector_registry=reconf_module.executor.registry, experiment=experiment)
         assert isinstance(activatedSCs[0], GuaranteedType)
         # repetition management
-        r = RepeaterOrchestration(experiment_id=experiment.unique_id, experiment=experiment)
+        r = RepeaterOrchestration(experiment_id=experiment.unique_id, effector_registry=reconf_module.executor.registry, experiment=experiment)
         assert isinstance(r.get_repeater(), RMQuantityBasedType)
         # configuration selection
-        cs = ConfigurationSelection(experiment=experiment)
+        cs = ConfigurationSelection(experiment, reconf_module)
         assert len(list(list(cs.predictor.mapping_region_model.values())[0].mapping_surrogate_objective.keys())[
                        0].mapping_config_transformer_parameter) == 4
         assert len(list(list(cs.predictor.mapping_region_model.values())[0].mapping_surrogate_objective.keys())[
@@ -695,14 +703,15 @@ class TestInput:
         # create experiment entity
         experiment = Experiment(experiment_description, search_space)
         assert experiment.description["Context"]["TaskConfiguration"]["TaskName"] == expected_experiment
+        reconf_module = ReconfigurationModule(experiment)
         # launch_stop_condition_threads without threading
-        activatedSCs = launch_stop_condition_threads(experiment_id=experiment.unique_id, experiment=experiment)
+        activatedSCs = launch_stop_condition_threads(experiment_id=experiment.unique_id, effector_registry=reconf_module.executor.registry, experiment=experiment)
         assert isinstance(activatedSCs[0], FewShotLearningBased)
         # repetition management
-        r = RepeaterOrchestration(experiment_id=experiment.unique_id, experiment=experiment)
+        r = RepeaterOrchestration(experiment_id=experiment.unique_id, effector_registry=reconf_module.executor.registry, experiment=experiment)
         assert isinstance(r.get_repeater(), AcceptableErrorBasedType)
         # configuration selection
-        cs = ConfigurationSelection(experiment=experiment)
+        cs = ConfigurationSelection(experiment, reconf_module)
         assert len(list(list(cs.predictor.mapping_region_model.values())[0].mapping_surrogate_objective.keys())[
                        0].mapping_config_transformer_parameter) == 1
         assert len(list(list(cs.predictor.mapping_region_model.values())[0].mapping_surrogate_objective.keys())[

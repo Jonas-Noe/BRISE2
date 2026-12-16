@@ -1,10 +1,10 @@
 from typing import Dict, Tuple
 from copy import deepcopy
 
-from core_entities.configuration import Configuration
 from core_entities.experiment import Experiment
 from core_entities.search_space import SearchSpace
 from configuration_selection.configuration_selection import ConfigurationSelection
+from reconfiguration.reconfiguration_module import ReconfigurationModule
 from transfer_learning.transfer_learning_module import TransferLearningOrchestrator
 from tools.initial_config import load_experiment_setup
 from tools.restore_db import RestoreDB
@@ -21,7 +21,7 @@ class TestMTL:
         """
         rdb.restore()
         experiment, search_space = self.initialize_exeriment()
-        cs = ConfigurationSelection(experiment)
+        cs = ConfigurationSelection(experiment, ReconfigurationModule(experiment))
         tl = TransferLearningOrchestrator(experiment_id=experiment.unique_id,
                                           experiment_description=experiment.description)
         predicted, measured = cs.send_new_configurations_to_measure("", "", "", get_workers)
@@ -86,7 +86,7 @@ class TestMTL:
             }
         }
         experiment, search_space = self.initialize_exeriment(few_shot_skeleton)
-        cs = ConfigurationSelection(experiment)
+        cs = ConfigurationSelection(experiment, ReconfigurationModule(experiment))
         tl = TransferLearningOrchestrator(experiment_id=experiment.unique_id,
                                           experiment_description=experiment.description)
 
@@ -154,7 +154,7 @@ class TestMTL:
         }
         experiment, search_space = self.initialize_exeriment(shuffle_skeleton)
 
-        cs = ConfigurationSelection(experiment)
+        cs = ConfigurationSelection(experiment, ReconfigurationModule(experiment))
         tl = TransferLearningOrchestrator(experiment_id=experiment.unique_id,
                                           experiment_description=experiment.description)
 
@@ -232,7 +232,7 @@ class TestMTL:
         }
         experiment, search_space = self.initialize_exeriment(shuffle_skeleton)
 
-        cs = ConfigurationSelection(experiment)
+        cs = ConfigurationSelection(experiment, ReconfigurationModule(experiment))
         tl = TransferLearningOrchestrator(experiment_id=experiment.unique_id,
                                           experiment_description=experiment.description)
 
