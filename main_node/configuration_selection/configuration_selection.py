@@ -126,6 +126,7 @@ class ConfigurationSelection:
                     measured_parameters = [mc.parameters for mc in self.experiment.measured_configurations]
                     transferred_configurations = [
                         tc for tc in offered_configurations if tc.parameters not in measured_parameters]
+
                     # the module had something to offer, but all of it is already measured
                     source_exhausted = len(offered_configurations) > 0 and len(transferred_configurations) == 0
                     if source_exhausted and model_transfer_module is None:
