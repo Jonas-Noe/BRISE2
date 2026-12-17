@@ -95,6 +95,7 @@ class SamplingLandmarkBased(TransferExpediencyAnalyser):
                 message += str(experiment["Exp_unique_ID"])
                 message += "; "
             self.logger.info(message)
+            self.logger.info(experiment["Samples"])#'Exp_unique_ID', 'Models_dumps', 'Current_best_curve', 'Samples', 'Scenario'
         else:
             self.logger.info("There are no similar experiments in the database yet! Transfer Learning can not be used")
         return self.similar_experiments

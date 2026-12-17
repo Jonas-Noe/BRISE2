@@ -38,6 +38,8 @@ class Predictor(Monitorable):
         self.search_space = search_space
         self.sampling_strategy_orchestrator = SamplingStrategyOrchestrator()
 
+        self.store_to_db = True
+
         self._init_values(self.predictor_config)
 
         self.logger = logging.getLogger(__name__)
@@ -178,8 +180,9 @@ class Predictor(Monitorable):
         if len(model_dump) == self.search_space.number_of_levels:
             self.hierarchical_models_dumps.append(model_dump)
 
-        # TODO: Uncomment (only for large benchmarks)
-        #self.store_model_dumps_to_db()
+        if self.store_to_db:
+            self.store_model_dumps_to_db()
+
         return predicted_configurations
 
     def _considered_configs_for_region(self, base_considered_configs: List[Configuration],

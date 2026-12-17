@@ -19,6 +19,11 @@ const props = defineProps({
         type: String,
         required: false,
         default: ""
+    },
+    valueProcessing: {
+        type: Function,
+        required: false,
+        default: (a:any) => String(a)
     }
 });
 
@@ -46,7 +51,7 @@ function formatTimestamp(t:number) {
                 v-bind="props"
                 :class="{'text-decoration-underline': underline, 'cursor-pointer': valueHistory.length > 1}"
             >
-                {{ currentValue.value }} {{ unit }}
+                {{ valueProcessing(currentValue.value) }} {{ unit }}
             </span>
             <!--</p>-->
         </template>
@@ -58,7 +63,7 @@ function formatTimestamp(t:number) {
             >
                 <template v-slot:default="{ item }">
                     <v-list-item
-                        :title="item.value"
+                        :title="valueProcessing(item.value)"
                         :subtitle="formatTimestamp(item.timestamp)"
                     />
                 </template>

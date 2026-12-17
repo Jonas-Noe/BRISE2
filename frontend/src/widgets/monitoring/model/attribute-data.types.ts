@@ -7,4 +7,5 @@ export type AttributeData = {
     value_type:string|null,
     unit:string|null,
     history: {value:any, timestamp:number}[]
+    processingFn: (a:any) => any
 }

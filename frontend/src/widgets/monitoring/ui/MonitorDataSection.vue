@@ -94,15 +94,16 @@ function getFilteredAttributes(filterFunc:Function) {
         }
 
         const lastUpdated = new Date(data.values[data.values.length - 1].timestamp).toLocaleString();
-        const currentValue = (data.value_type !== null && data.value_type in valueTypeProcessing) ? valueTypeProcessing[data.value_type](current) : String(current); 
-
+        const processingFn = (data.value_type !== null && data.value_type in valueTypeProcessing) ? valueTypeProcessing[data.value_type] : (a:any) => String(a).toString();
+        
         attrData.push({
             name: n,
-            value: currentValue,
+            value: processingFn(current),
             lastUpdated: lastUpdated,
             value_type: data.value_type,
             unit: data.unit,
-            history: data.values
+            history: data.values,
+            processingFn: processingFn
         });
     });
     
@@ -192,6 +193,7 @@ function getActiveEntry() {
                     :value-history="item.history"
                     :underline="false"
                     :unit="item.unit !== null ? item.unit : ''"
+                    :value-processing="item.processingFn"
                 />
 
                 <!--<span v-else class="text-pre">{{ item.value }}</span>-->

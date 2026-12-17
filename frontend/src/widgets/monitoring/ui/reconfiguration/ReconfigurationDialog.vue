@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, shallowRef, useTemplateRef } from 'vue';
+import { computed, nextTick, ref, shallowRef, useTemplateRef, watch } from 'vue';
 import { MonitorDataTreeEntry, MonitoringDataTree, type MonitorData, type MonitoringData, type TreeViewItem } from '../../../../entities/monitoring/model/monitoring.types';
 import { AGGREGATION_VISUAL_TYPES, AggregationBuilder } from '../../model/aggregation';
 import { parseAttributeJson } from '../../../../shared/lib/parseJsonWithInfinity';
@@ -29,6 +29,15 @@ const data = ref<MonitoringData>();
 
 // Config data
 const configData = ref<Array<{vp:string, desc:string}>>([]);
+
+// Add when VP was chosen
+watch(selectedVariationPoint, (newSelection) => {
+    if (!newSelection) {
+        return;
+    }
+
+    addVP();
+})
 
 function show(comp:MonitorData|null, monitoringData:MonitoringData) {
     data.value = monitoringData;
@@ -184,7 +193,7 @@ defineExpose({show});
                     variant="outlined"
                     density="compact"
                 />
-                <v-btn icon="mdi-plus" variant="tonal" density="comfortable" @click="addVP"></v-btn>
+                <!--<v-btn icon="mdi-plus" variant="tonal" density="comfortable" @click="addVP"></v-btn>-->
             </div>
 
             <v-divider class="mt-2 mb-4" />

@@ -64,6 +64,8 @@ class Experiment(Monitorable):
 
         self.number_of_measured_configurations = 0
 
+        self.store_for_transfer = True
+
         super().__init__()
         self.whitelist_attributes(["name", "unique_id", "model_is_valid",
                                    ("description", "code"),
@@ -357,6 +359,10 @@ class Experiment(Monitorable):
             {"Exp_unique_ID": self.unique_id},
             {"ExperimentObject": pickle.dumps(self, pickle.HIGHEST_PROTOCOL)}
         )
+
+        if not self.store_for_transfer:
+            return
+
         # save information needed for Transfer Learning
         if self.database.get_last_record_by_experiment_id("Transfer_learning_info", self.unique_id) is None:
             self.database.write_one_record("Transfer_learning_info",

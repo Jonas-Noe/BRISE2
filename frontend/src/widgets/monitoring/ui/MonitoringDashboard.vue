@@ -1,20 +1,17 @@
 <script setup lang="ts">
 import { storeToRefs } from 'pinia';
 import { useMonitoringStore } from '../../../entities/monitoring/model/monitoring.store.ts';
-import { MonitorDataTreeEntry, MonitoringDataTree, type MonitorData } from '../../../entities/monitoring/model/monitoring.types.ts';
+import { MonitorDataTreeEntry, type MonitorData } from '../../../entities/monitoring/model/monitoring.types.ts';
 import MonitorDataSection from './MonitorDataSection.vue';
-import TextHistory from './TextHistory.vue';
-import ValueHistory from './ValueHistory.vue';
-import { onMounted, ref, computed, watch, useTemplateRef } from 'vue';
+import { onMounted, ref, computed, useTemplateRef } from 'vue';
 import RawDataDialog from './RawDataDialog.vue';
 import type { ComponentExposed } from 'vue-component-type-helpers'
 import { Aggregation, AggregationBuilder } from '../model/aggregation.ts';
 import AggregationSection from './aggregation/AggregationSection.vue';
 import AggregationDialog from './aggregation/AggregationDialog.vue';
-import { parseAttributeJson, parseJsonWithInfinity } from '../../../shared/lib/parseJsonWithInfinity.ts';
-import { timestamp } from 'rxjs';
 import { AGGREGATION_PRESETS } from '../model/aggregation-presets.ts';
 import ReconfigurationDialog from './reconfiguration/ReconfigurationDialog.vue';
+import DumpDialog from './DumpDialog.vue';
 
 const topLevelOrder = [
     "General",
@@ -28,6 +25,7 @@ const topLevelOrder = [
 const openPanels = ref(['General', 'Predictor', 'Experiment']);
 const aggregationDialog = useTemplateRef<ComponentExposed<typeof AggregationDialog>>("aggregationDialog");
 const reconfigurationDialog = useTemplateRef<ComponentExposed<typeof ReconfigurationDialog>>("reconfigurationDialog");
+const dumpDialog = useTemplateRef<ComponentExposed<typeof DumpDialog>>("dumpDialog");
 
 // Templates are used to create aggreations for certain/multiple monitor components
 const aggregationBuilders = ref<AggregationBuilder[]>(AGGREGATION_PRESETS);
@@ -113,7 +111,7 @@ const componentGroups = computed(() => {
         }
     });
 
-    console.log(monitoringDataTree.value?.tree);
+    //console.log(monitoringDataTree.value?.tree);
     
     return subtrees;
 });
@@ -142,12 +140,16 @@ function getPanelTitle(d:MonitorData) {
 function openAggregationDialog(comp: MonitorData|null) {
     aggregationDialog.value?.show(comp, monitoringData.value, (builder) => {
         aggregationBuilders.value.push(builder);
-        console.log("Build:", builder);
+        //console.log("Build:", builder);
     });
 }
 
 function openReconfigurationDialog(comp:MonitorData|null) {
     reconfigurationDialog.value?.show(comp, monitoringData.value);
+}
+
+function openDumpDialog() {
+    dumpDialog.value?.show();
 }
 
 // Set dialog callback
@@ -157,7 +159,23 @@ monitoringStore.openReconfigurationDialog = openReconfigurationDialog
 </script>
 
 <template>
-    <v-progress-circular indeterminate :size="70" :width="6" class="mt-6" v-if="Object.keys(monitoringData).length == 0"></v-progress-circular>
+    <DumpDialog ref="dumpDialog"/>
+
+    <div v-if="Object.keys(monitoringData).length == 0" class="d-flex flex-column align-start">
+        <div class="mb-2">
+            <v-btn
+                @click="openDumpDialog"
+                text="Upload dump"
+                variant="tonal"
+            ></v-btn>
+        </div>
+        
+
+        <div class="d-flex justify-center w-100 mt-6 position-relative">
+            <v-progress-circular indeterminate :size="70" :width="6" />
+        </div>
+        
+    </div>
 
     <div v-else>
         <AggregationDialog
@@ -184,6 +202,13 @@ monitoringStore.openReconfigurationDialog = openReconfigurationDialog
             ></v-btn>
 
             <RawDataDialog :data="monitoringData"/>
+
+            <v-btn
+                @click="openDumpDialog"
+                text="Upload dump"
+                variant="tonal"
+                class="mb-2"
+            ></v-btn>
         </div>
 
         <v-card

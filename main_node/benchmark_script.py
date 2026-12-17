@@ -99,7 +99,7 @@ class Runner:
         for _, f, _ in files.values():
             f.close()
 
-    def execute_experiment(self, description, number_of_repetitions=1, name=None):
+    def execute_experiment(self, description, number_of_repetitions=1, name=None, clear_db=True, store_for_transfer=True, disable_monitoring=False):
         # Write to file
         with open("temp_exp.json", "w", encoding="utf-8") as file:
             file.write(json.dumps(description))
@@ -107,7 +107,9 @@ class Runner:
         self.distinct_experiements += 1
 
         for r in range(number_of_repetitions):
-            code = os.system("python3.12 main.py temp_exp.json") # add -dm to disable monitoring
+            code = os.system("python3.12 main.py temp_exp.json"\
+                             + (" -dts" if not store_for_transfer else "")\
+                             + (" -dm" if disable_monitoring else ""))
             print("Experiment finished with code", code)
             if code != 0:
                 self.error_count += 1
@@ -145,15 +147,16 @@ class Runner:
                     self._exp_clean_up()
                     exit()
 
-        self._exp_clean_up()
+        self._exp_clean_up(clear_db)
 
-    def _exp_clean_up(self):
+    def _exp_clean_up(self, clear_db=True):
         print("Clean up")
         os.remove("temp_exp.json")
 
         # To avoid crashes when too many configurations are stored
-        print("Cleanup database...")
-        self.database.client.drop_database(os.getenv("BRISE_DATABASE_HOST"))
+        if clear_db:
+            print("Cleanup database...")
+            self.database.cleanup_database()
 
     def clear_results(self):
         for file in os.listdir("./Results"):
@@ -981,6 +984,25 @@ class Runner:
                                         ("ds", {"external": quality_validator, "internal": quality_validator_kfold})]
 
         self.send_msg("--- Starte WFG8 Benchmark! --- \nConfigs: " + str(config_amount) + " Reps: " + str(reps))
+
+        # Initial Sampling
+        self.database.cleanup_database()
+
+        self._base_experiment_description, self._base_search_space = \
+                    load_experiment_setup("./Resources/moo_benchmarks/test/wfg_8_init_sampling.json")
+        desc = self._set_config_amount(self.base_experiment_description, 10)
+        self.execute_experiment(desc, number_of_repetitions=1, clear_db=False, store_for_transfer=True, disable_monitoring=True)
+
+        self._base_experiment_description, self._base_search_space = \
+                    load_experiment_setup("./Resources/moo_benchmarks/test/wfg_8_compo_with_transfer.json")
+        desc = self._set_config_amount(self.base_experiment_description, 10)
+        self.execute_experiment(desc, number_of_repetitions=1, clear_db=False, store_for_transfer=False, disable_monitoring=True)
+
+        return self.counter
+
+        # It is possible to check if everything went right:
+        # - 100/AMOUNT evaluated configurations
+        # - All of them have an empty array under 'prediction_info' -> 'Model'
         
         # Pure Multi Objective
         self._base_experiment_description, self._base_search_space = \

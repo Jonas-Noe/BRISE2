@@ -1,4 +1,4 @@
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import { defineStore } from 'pinia'
 import { stompClient } from '../../../shared/api/stomp.client'
 import { parseJsonWithInfinity, stringifyWithInfinity } from '../../../shared/lib'
@@ -160,6 +160,19 @@ export const useMonitoringStore = defineStore('monitoring', () => {
    }
 
    /**
+    * Set the dump file content/montoring data. Will also stop the connecting process.
+    * @param jsonObj Uploaded dump file as JSON object
+    */
+   function setDumpContent(jsonObj:Object) {
+      stompClient.connectionState$.unsubscribe();
+      monitoringData.value = {};
+      
+      nextTick(() => {
+         monitoringData.value = jsonObj as MonitoringData;
+      });
+   }
+
+   /**
     * Register callback for a special event
     * @param name Name of the event type
     * @param callback Callback function
@@ -179,5 +192,5 @@ export const useMonitoringStore = defineStore('monitoring', () => {
       eventListeners[String(name)] = [listenerObj];
    }
 
-   return { isConnected, initMonitoring, onEvent, monitoringData, monitoringDataTree, openAggregationDialog, openReconfigurationDialog }
+   return { isConnected, initMonitoring, onEvent, setDumpContent, monitoringData, monitoringDataTree, openAggregationDialog, openReconfigurationDialog }
 })

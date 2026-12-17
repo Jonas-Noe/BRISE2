@@ -34,9 +34,6 @@ class TestReconfigurationMonitor:
         os.environ["BRISE_DATABASE_USER"] = "user"
         os.environ["TEST_MODE"] = "UNIT_TEST"
 
-        # TODO: Remove!!!!
-        #ReconfigurationMonitor.run_event_service = True
-
         experiment_description, search_space = get_experiment(experiment_num)
         experiment = Experiment(experiment_description, search_space)
         TestReconfigurationMonitor.cs = ConfigurationSelection(experiment) # Save to avoid that effectors are cleared!

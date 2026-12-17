@@ -84,6 +84,7 @@ class MainThread(threading.Thread):
         self.sub.send('log', 'info', message="Starting BRISE")
 
         disable_monitoring = False
+        disable_transfer_store = False
 
         if not self.experiment_setup:
             # Check if main.py running with a specified experiment description file path
@@ -92,10 +93,14 @@ class MainThread(threading.Thread):
 
                 if "-dm" in argv:
                     disable_monitoring = True
+
+                if "-dts" in argv:
+                    disable_transfer_store = True
             else:
                 exp_desc_file_path = './Resources/EnergyExperiment/EnergyExperiment.json'
                 exp_desc_file_path = './Resources/tests/test_cases_product_configurations/test_case_8.json'
-                exp_desc_file_path = './Resources/moo_benchmarks/test/wfg_8_portfolio.json'
+                exp_desc_file_path = './Resources/moo_benchmarks/test/wfg_8_init_sampling.json'
+                #exp_desc_file_path = './Resources/moo_benchmarks/test/wfg_8_compo_with_transfer.json'
                 #exp_desc_file_path = './Resources/moo_benchmarks/moo_benchmarks.json'
                 #exp_desc_file_path = './Resources/HyperHeuristic/hh_experiment.json'
                 #exp_desc_file_path = './Resources/OpenML/opem_ml_experiment.json'
@@ -180,10 +185,15 @@ class MainThread(threading.Thread):
         self.behaviour_mock = ReconfigurationBehaviourMock(self.reconf, self.configuration_selection)
         self.reconf_monitor = ReconfigurationMonitor(self.configuration_selection)
 
-        #disable_monitoring = True # For testing
+        disable_monitoring = True # For testing
         if disable_monitoring:
             self.logger.info("Disabled monitoring!")
             Monitorable.active = False
+
+        # Disable db store for large benchmarks
+        if disable_transfer_store:
+            self.configuration_selection.predictor.store_to_db = False
+            self.experiment.store_for_transfer = False
 
         #self.reconf_monitor.send_test_data()
         #self.reconf_monitor.test_sending_queue()

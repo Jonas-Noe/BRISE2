@@ -5,7 +5,7 @@ db.createRole(
         role: "user",
         privileges: [
             {
-              actions: [ "find", "update", "insert" ],
+              actions: [ "find", "update", "insert", "dropCollection" ],
               resource: { db: "BRISE_db", collection: "" }
             }
           ],
