@@ -59,43 +59,9 @@
         "Predictor": {
             "WindowSize": 1.0,
             "Model": {
-                "Surrogate": {
-                    "Instance": {
-                        "GaussianProcessRegressor": {
-                            "MultiObjective": true,
-                            "Parameters": {
-                                "n_restarts_optimizer": 20
-                            },
-                            "Type": "sklearn_model_wrapper",
-                            "Class": "sklearn.gaussian_process.GaussianProcessRegressor"
-                        }
-                    }
-                },
-                "Optimizer": {
-                    "Instance": {
-                        "MOEA": {
-                            "Generations": 10,
-                            "PopulationSize": 100,
-                            "Algorithms": {
-                                "NSGA2": {
-                                    "MultiObjective": true
-                                }
-                            },
-                            "Type": "moea"
-                        }
-                    }
-                },
-                "Validator": {
-                    "ExternalValidator": {
-                        "QualityValidator": {
-                            "Split": {
-                                "HoldOut": {
-                                    "TrainingSet": 0.7
-                                }
-                            },
-                            "QualityThreshold": 0.5,
-                            "Type": "quality_validator"
-                        }
+                "MultiObjectiveHandling": {
+                    "SurrogateType": {
+                        "Pure": {}
                     }
                 },
                 "CandidateSelector": {

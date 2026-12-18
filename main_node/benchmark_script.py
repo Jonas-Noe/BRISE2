@@ -184,7 +184,7 @@ class Runner:
         gpr_desc = {
             "Instance": {
                 "GaussianProcessRegressor": {
-                    "MultiObjective": False,
+                    "MultiObjective": True,
                     "Parameters": {
                         "n_restarts_optimizer": 20
                     },
@@ -260,10 +260,40 @@ class Runner:
             }
         }
 
+        optimizer = {
+            "Instance": {
+                "MOEA": {
+                    "Generations": 5,
+                    "PopulationSize": 126,
+                    "Algorithms": {
+                        "MOEAD": {
+                            "MultiObjective": True
+                        }
+                    },
+                    "Type": "moea"
+                }
+            }
+        }
+
+        optimizer_sgl_obj = {
+            "Instance": {
+                "MOEA": {
+                    "Generations": 5,
+                    "PopulationSize": 126,
+                    "Algorithms": {
+                        "SGA": {
+                            "MultiObjective": False
+                        }
+                    },
+                    "Type": "moea"
+                }
+            }
+        }
+
         tr = {
             "TransferExpediencyDetermination": {
                 "SamplingLandmarkBased": {
-                    "MinNumberOfSamples": 0,
+                    "MinNumberOfSamples": 1,
                     "Type": "sampling_landmark_based",
                     "Comparator": {
                         "NormDifference": {
@@ -288,7 +318,7 @@ class Runner:
         }
 
         validator_descriptions = [("nds", {"external": mock_validator}), ("ds", {"external": quality_validator})]
-        validator_descriptions_in_ex = [("nds", {"external": mock_validator, "internal": mock_validator}),
+        validator_descriptions_in_ex = [("nds", {"external": mock_validator, "internal": quality_validator_kfold}),
                                         ("ds", {"external": quality_validator, "internal": quality_validator_kfold})]
 
         self.send_msg("--- Starte WFG8 Benchmark! --- \nConfigs: " + str(config_amount) + " Reps: " + str(reps))
@@ -298,7 +328,7 @@ class Runner:
 
         self._base_experiment_description, self._base_search_space = \
                     load_experiment_setup("./Resources/moo_benchmarks/test/wfg_8_init_sampling.json")
-        desc = self._setup_config(self.base_experiment_description, init_samples)
+        desc = self._setup_config(self.base_experiment_description, init_samples, [])
         self.execute_experiment(desc, number_of_repetitions=1, clear_db=False, store_for_transfer=True, disable_monitoring=True)
 
         # It is possible to check if everything went right:
@@ -306,17 +336,17 @@ class Runner:
         # - All of them have an empty array under 'prediction_info' -> 'Model'
         
         # Pure Multi Objective
-        if False:
-            self._base_experiment_description, self._base_search_space = \
-                        load_experiment_setup("./Resources/moo_benchmarks/test/wfg_8_pure.json")
-            desc = self._setup_config(self.base_experiment_description, config_amount)
-            self._execute_with_validator_variants(desc, validator_descriptions,
-                                                name + "_pure", problem_id, reps, tr)
+        self._base_experiment_description, self._base_search_space = \
+                    load_experiment_setup("./Resources/moo_benchmarks/test/wfg_8_pure.json")
+        desc = self._setup_config(self.base_experiment_description, config_amount, [optimizer])
+        desc["ConfigurationSelection"]["Predictor"]["Model"]["Surrogate"] = gpr_desc
+        self._execute_with_validator_variants(desc, validator_descriptions,
+                                            name + "_pure", problem_id, reps, tr)
         
         # Compositional
         self._base_experiment_description, self._base_search_space = \
             load_experiment_setup("./Resources/moo_benchmarks/test/wfg_8_compo.json")
-        desc = self._setup_config(self.base_experiment_description, config_amount)
+        desc = self._setup_config(self.base_experiment_description, config_amount, [optimizer_sgl_obj, optimizer_sgl_obj])
 
         for validator_name, validator in validator_descriptions:
             cur_desc = deepcopy(desc)
@@ -328,9 +358,13 @@ class Runner:
                 cur_desc["TransferLearning"] = tr
 
             for variant, surrogate_desc in [("gpr", gpr_desc), ("ml", ml_desc), ("svr", svr_desc)]:
+                s_desc = deepcopy(surrogate_desc)
+                if variant == "gpr":
+                    s_desc["Instance"]["GaussianProcessRegressor"]["MultiObjective"] = False
+
                 for i in range(objectives):
                     cur_desc["ConfigurationSelection"]["Predictor"]\
-                        ["Model"]["Surrogate_" + str(i)] = surrogate_desc
+                        ["Model"]["Surrogate_" + str(i)] = s_desc
 
                 exp_name = name + "_compo_" + variant + "_" + validator_name
 
@@ -342,7 +376,7 @@ class Runner:
             self._base_experiment_description, self._base_search_space = \
                         load_experiment_setup("./Resources/moo_benchmarks/test/wfg_8_" + t + ".json")
             
-            desc = self._setup_config(self.base_experiment_description, config_amount)
+            desc = self._setup_config(self.base_experiment_description, config_amount, [optimizer])
             for i, surrogate_desc in enumerate([gpr_desc, svr_desc, ml_desc, gpr_desc]):
                 desc["ConfigurationSelection"]["Predictor"]\
                     ["Model"]["Surrogate_" + str(i)] = surrogate_desc
@@ -364,9 +398,9 @@ class Runner:
         self.send_files(files, "Plots")
 
     def _execute_with_validator_variants(self, description, validator_descriptions, name, problem_id=8, reps=1, tr=None):
-        desc = deepcopy(description)
-
         for validator_name, validator in validator_descriptions:
+            desc = deepcopy(description)
+
             for key, d in validator.items():
                 self._set_validator(desc, d, external=key == "external")
 
@@ -379,15 +413,24 @@ class Runner:
             self.execute_experiment(desc, number_of_repetitions=reps, name=exp_name,
                                     store_for_transfer=False, clear_db=False) # Dont clear since the transfer learning needs the inital sampling
 
-    def _setup_config(self, desc:dict, config_amount:int, tr:dict|None=None):
+    def _setup_config(self, desc:dict, config_amount:int, optimizer:list[dict], tr:dict|None=None):
         desc["StopCondition"]["Instance"]["QuantityBasedSC"]["Parameters"]["MaxConfigs"] = config_amount
 
+        if len(optimizer) == 1:
+            desc["ConfigurationSelection"]["Predictor"]["Model"]["Optimizer"] = optimizer[0]
+        else:
+            for i, opti in enumerate(optimizer):
+                desc["ConfigurationSelection"]["Predictor"]["Model"]["Optimizer_" + str(i)] = opti
+        
         if tr is not None:
             desc["TransferLearning"] = tr
 
         return desc
 
     def _set_validator(self, desc:dict, validator_desc:dict, external:True):
+        if "Validator" not in desc["ConfigurationSelection"]["Predictor"]["Model"]:
+            desc["ConfigurationSelection"]["Predictor"]["Model"]["Validator"] = {}
+
         desc["ConfigurationSelection"]["Predictor"]["Model"]["Validator"]["ExternalValidator" if external else "InternalValidator"] = validator_desc
         return desc
 
